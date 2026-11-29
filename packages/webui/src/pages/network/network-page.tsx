@@ -16,7 +16,6 @@ import {
   PlugZap,
   Radio,
   Trash2,
-  X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -365,9 +364,6 @@ function NetworkModal({
             <h2>{NETWORK_KIND_LABEL[snapshotKindOf(kind)] ?? kind}</h2>
             <span className="net-modal-sub">改动自动保存</span>
           </div>
-          <button type="button" className="net-modal-close" onClick={onClose} aria-label="关闭">
-            <X size={16} />
-          </button>
         </header>
 
         <div className="net-modal-body">

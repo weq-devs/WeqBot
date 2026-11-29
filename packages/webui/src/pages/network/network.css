@@ -288,24 +288,6 @@
   font-size: var(--text-xs);
 }
 
-.net-modal-close {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  margin-left: auto;
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.net-modal-close:hover {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-
 .net-modal-body {
   display: flex;
   flex-direction: column;
