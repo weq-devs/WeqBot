@@ -18,7 +18,7 @@ export const QQ_PROFESSIONS = [
 
 const professions = new Map(QQ_PROFESSIONS.map(({ value, label }) => [value, label]));
 // QQ 血型枚举：O 型在 AB 型之前，5 为其他，参见 https://www.kancloud.cn/qqrobot/d5dqqrobot/771588。
-const bloodTypes = ['A型', 'B型', 'O型', 'AB型', '其他'];
+const bloodTypes = ['A 型', 'B 型', 'O 型', 'AB 型', '其他'];
 
 export function profileCode(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
