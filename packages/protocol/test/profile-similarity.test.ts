@@ -179,3 +179,24 @@ test('共同属性计数验证身份，支持零并忽略冲突计数', async ()
     });
   }
 });
+
+test('双方身份匹配时省略共同好友代表零，损坏条目或身份缺失仍未知', async () => {
+  for (const [ids, items, expected] of [
+    [identity, [], 0],
+    [identity, [{ kind: 8, text: Buffer.from('共同资料') }], 0],
+    [identity, [{ kind: 7 }], null],
+    [identity, [{ kind: 7, text: Buffer.from('无法读取共同好友') }], null],
+    [Buffer.from('10924e', 'hex'), [], null],
+  ] as const) {
+    const { nt } = binding(
+      Buffer.concat([
+        ids,
+        encode(attributeRecords, { groups: Buffer.from('0a04107b1a00', 'hex'), items }),
+      ]),
+    );
+    assert.deepEqual(await getCommonAttributes(nt, 7, '10001', '10002', '7.0.3-54395'), {
+      friendCount: expected,
+      groups: [{ groupCode: '123', groupUin: null, name: '' }],
+    });
+  }
+});

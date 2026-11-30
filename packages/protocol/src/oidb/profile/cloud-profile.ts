@@ -241,16 +241,21 @@ export async function getCommonAttributes(
     commonAttributesResponse,
   );
   const attributes = response.attributes as Array<{ type?: number; wording?: string }> | undefined;
-  const counts = new Set<number>();
+  let friendCount: number | null = null;
   if (response.from === BigInt(self) && response.to === BigInt(target)) {
+    let present = false;
+    const counts = new Set<number>();
     for (const { type, wording } of attributes ?? []) {
-      // DnaInfo 的 type 7 是本次实测的共同好友条目，数量在服务端原文中。
-      if (type !== 7 || wording === undefined) continue;
+      if (type !== 7) continue;
+      present = true;
+      if (wording === undefined) continue;
       const count = /^我们有\s*(\d{1,10})\s*个共同好友[。！!]?$/.exec(wording.trim())?.[1];
       if (count !== undefined) counts.add(Number(count));
     }
+    // QQ 对没有共同好友的联系人省略 type 7；有条目但无法识别时仍是未知。
+    if (!present) friendCount = 0;
+    else if (counts.size === 1) friendCount = counts.values().next().value ?? null;
   }
-  const friendCount = counts.size === 1 ? (counts.values().next().value ?? null) : null;
   try {
     return { friendCount, groups: readCommonGroupList(response.info) };
   } catch {
