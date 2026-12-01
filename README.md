@@ -19,6 +19,10 @@
 `0x10000`，写入 `font2`（`37.19.15`）。真机群聊已验证 `22045` 可以通过
 `font2=0x11D56` 发送。同一字体 ID 的 `font2=0x184EA` 和 `0x484EA` 在测试中显示为同一款字体。
 
+### 查询入群特效
+
+`@weqbot/protocol` 导出的 `getGroupJoinEffects(native, session)` 使用当前 SSO 会话的 `sessionId` 和 `uin` 查询该账号在各群的入群特效。请求省略手机版本号。每条结果包含群号 `groupId`、特效号 `effectId`、开启状态 `enabled` 和特效名称 `effectName`。
+
 ### 开发
 
 修改文档时，先推送 [WeqBotDocs](https://github.com/weq-devs/WeqBotDocs) 的提交，再更新主仓里的 `docs` 指针。CI 会递归检出子模块。

@@ -46,6 +46,7 @@ export type { ResolvedSign, SignMode, SignRule } from './sign-policy';
 
 export { invokeOidb, invokeTrpc } from './oidb/invoke';
 export type { OidbSpec, TrpcSpec } from './oidb/invoke';
+export { getGroupJoinEffects, type GroupJoinEffect } from './group-join-effects';
 
 export {
   toInt,

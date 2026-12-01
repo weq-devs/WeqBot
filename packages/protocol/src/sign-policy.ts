@@ -306,6 +306,7 @@ export const SIGN_RULES = {
 export const UNCONFIRMED_SIGN_COMMANDS: Readonly<Record<string, string>> = {
   'QzoneV4Service.trpc.qzone.feeds_reader.FeedsReader.GetFeedDetail':
     '空间 V4 详情：仅 macOS QQ 实测可用，未逐平台确认签名要求',
+  'Groupeffect.commop': '入群特效查询：Linux 实测不签名可用，其他平台尚未确认',
 };
 
 /** 表里出现过的 wire 命令。 */
