@@ -1,0 +1,97 @@
+import { computeBkn } from '../web/credential';
+import { WebRequestError, webRequestJson, webRequestText } from '../web/http';
+import { isRecord } from './records';
+
+export const GUILD_WEB_ORIGIN = 'https://pd.qq.com';
+const RPC_PREFIX = '/qunng/guild/gotrpc/auth/trpc.group_pro.';
+const USER_AGENT =
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
+
+/** 当前账号已经持有的 pd.qq.com 票据，可直接传入 WebCredential。 */
+export interface GuildWebCredential {
+  uin: string;
+  pskey: string;
+}
+
+export class GuildRpcError extends Error {
+  constructor(
+    readonly method: string,
+    readonly retcode: number,
+    readonly code: number | undefined,
+    message: string,
+  ) {
+    super(`QQ 频道 ${method} 返回 ${code || retcode}${message ? `（${message}）` : ''}`);
+    this.name = 'GuildRpcError';
+  }
+}
+
+function guildCookie(credential: GuildWebCredential, bareUin = false): string {
+  const { uin, pskey } = credential;
+  if (!/^\d+$/.test(uin) || !pskey || /[\s;,]/.test(pskey)) {
+    throw new TypeError('QQ 频道需要有效的 QQ 号和 pd.qq.com p_skey');
+  }
+  return `p_uin=o${uin}; p_skey=${pskey}; uin=${bareUin ? '' : 'o'}${uin}`;
+}
+
+export function requestGuildHome(
+  credential: GuildWebCredential,
+  signal?: AbortSignal,
+): Promise<string> {
+  return webRequestText(`${GUILD_WEB_ORIGIN}/`, {
+    cookie: guildCookie(credential),
+    redirect: 'error',
+    headers: { Accept: 'text/html', 'User-Agent': USER_AGENT },
+    ...(signal ? { signal } : {}),
+  });
+}
+
+interface GuildRpcOptions {
+  body: Record<string, unknown>;
+  referer?: string;
+  oidb?: Record<string, number | string>;
+  bareUin?: boolean;
+  signal?: AbortSignal | undefined;
+}
+
+export async function requestGuildRpc(
+  credential: GuildWebCredential,
+  method: string,
+  options: GuildRpcOptions,
+): Promise<Record<string, unknown>> {
+  const cookie = guildCookie(credential, options.bareUin);
+  const url = `${GUILD_WEB_ORIGIN}${RPC_PREFIX}${method}?bkn=${computeBkn(credential.pskey)}`;
+  const response = await webRequestJson<unknown>(url, {
+    method: 'POST',
+    cookie,
+    redirect: 'error',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Origin: GUILD_WEB_ORIGIN,
+      Referer: GUILD_WEB_ORIGIN + (options.referer ?? '/'),
+      'User-Agent': USER_AGENT,
+      'x-qq-client-appid': '537246381',
+      ...(options.oidb ? { 'x-oidb': JSON.stringify(options.oidb) } : {}),
+    },
+    body: JSON.stringify(options.body),
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+  if (!isRecord(response) || typeof response.retcode !== 'number') {
+    throw new WebRequestError('decode', `QQ 频道 ${method} 缺少有效的响应状态`);
+  }
+  if (response.retcode !== 0) {
+    const error = isRecord(response.error) ? response.error : undefined;
+    const code = typeof error?.code === 'number' ? error.code : undefined;
+    const message = error?.message || response.message;
+    throw new GuildRpcError(
+      method,
+      response.retcode,
+      code,
+      typeof message === 'string' ? message : '',
+    );
+  }
+  if (!isRecord(response.data)) {
+    throw new WebRequestError('decode', `QQ 频道 ${method} 缺少响应数据`);
+  }
+  return response.data;
+}

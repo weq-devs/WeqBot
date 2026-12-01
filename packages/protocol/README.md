@@ -1,5 +1,23 @@
 # @weqbot/protocol
 
+## QQ 频道
+
+`@weqbot/protocol/guild` 是 QQ 频道协议的入口，实现放在 [`src/guild`](src/guild)，与
+`src/qzone` 同级。QQ 频道的 Web RPC 共用已有 HTTP 传输和 `computeBkn`。
+
+| 入口 | 数据及续页 |
+| --- | --- |
+| `parseNuxtSsrHtml(html)` | 从 HTML 的内嵌 Nuxt JSON 恢复引用、容器和常见 Vue 包裹值。可指定应用 ID 和自定义 reviver。 |
+| `getMyGuilds(credential)` | 从首页 SSR 读取当前账号的「我的频道」。有 HTML 时可直接调用 `parseMyGuilds(html)`。 |
+| `getGuildDynamicPage(credential, tab, cursor?)` | `hot` 为热门，`latest` 为最新。每种标签有独立的会话和页序。 |
+| `getGuildRecommendations(credential, cursor?)` | 按网页的方式成批加载「发现频道」。服务端可能重复推荐同一个频道。 |
+| `searchGuildGlobal(credential, keyword, cursor?)` | 全局搜索的「全部」标签。每条结果保留原始字段，并提供解码后的 `layout` 对象。 |
+
+首屏省略游标。续页传入上一页的 `next`，它为 `null` 时结束。发现频道没有已验证的固定页码或完整遍历语义。
+调用方提供已有的 `{ uin, pskey }`，其中 `pskey` 对应 `pd.qq.com`。服务端错误交回调用方处理，票据可持续复用至明确失效。
+
+## 历史迁移记录
+
 QQ 协议层：wire 字节 ↔ 业务对象。**本目录是 `WeQ/packages/protocol/src` 的逐字副本**，
 只允许下表列出的偏离。
 

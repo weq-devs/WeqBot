@@ -12,6 +12,7 @@
     "./protobuf": "./src/protobuf.ts",
     "./contacts": "./src/oidb/contacts/index.ts",
     "./group-tags": "./src/group-tags.ts",
+    "./guild": "./src/guild/index.ts",
     "./web": "./src/web/index.ts",
     "./profile-display": "./src/profile-display.ts",
     "./profile-regions": "./src/profile-regions.ts",
@@ -25,6 +26,7 @@
     "@babel/parser": "7.29.7",
     "@weqbot/common": "workspace:*",
     "@weqbot/wire": "workspace:*",
+    "devalue": "6.0.4",
     "parse5": "8.0.1"
   },
   "devDependencies": {
