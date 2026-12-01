@@ -3,7 +3,10 @@ import { test } from 'node:test';
 import {
   GuildRpcError,
   getGuildDynamicPage,
+  getGuildFeedPage,
+  getGuildInfo,
   getGuildRecommendations,
+  getGuildTopFeeds,
   parseMyGuilds,
   parseNuxtSsrHtml,
   searchGuildGlobal,
@@ -146,4 +149,155 @@ test('发现频道按批请求，允许无服务端游标的响应', async (t) =
       ['', '', 0],
     ],
   );
+});
+
+test('频道短号返回解码后的导航与大整数 ID，并保留子命令错误', async (t) => {
+  const channelId = '9007199254740997';
+  const channel = {
+    uint64_channel_id: channelId,
+    bytes_channel_name: Buffer.from('论坛样本').toString('base64'),
+    uint32_channel_type: 7,
+  };
+  let result = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const parsed = new URL(url);
+    assert.match(parsed.pathname, /trpc\.group_pro\.cmd0x907e\.Cmd0x907e\/HandleProcess$/);
+    assert.match(parsed.search, /^\?guild_fetchGuildInfo&bkn=\d+$/);
+    assert.equal(new Headers(init.headers).get('referer'), 'https://pd.qq.com/g/sample');
+    const body = JSON.parse(String(init.body));
+    assert.equal(body.guild_num, 'sample');
+    assert.deepEqual(body.cmd0xf5d_req.rpt_uint64_guild_id, [null]);
+    return Response.json({
+      retcode: 0,
+      data: {
+        cmd0xf57_rsp: {
+          rpt_rsp_guild_info_list: [
+            {
+              uint32_result: 0,
+              uint64_guild_id: guild.guildId,
+              msg_guild_info: {
+                bytes_guild_name: Buffer.from(guild.guildName).toString('base64'),
+                bytes_guild_number: Buffer.from('sample').toString('base64'),
+              },
+            },
+          ],
+        },
+        cmd0xf5d_rsp: {
+          rpt_msg_guild_info_list: [
+            {
+              uint32_result: result,
+              rpt_msg_channel_list: [channel],
+              rpt_msg_category_info: [
+                {
+                  uint64_category_id: '42',
+                  rpt_msg_channel_info: [{ uint64_channel_id: channelId }],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+  });
+  const info = await getGuildInfo(credential, 'sample');
+  assert.equal(info.guildId, guild.guildId);
+  assert.equal(info.name, guild.guildName);
+  assert.deepEqual(info.channels, [{ channelId, name: '论坛样本', type: 7, raw: channel }]);
+  assert.deepEqual(info.categories[0]?.channelIds, [channelId]);
+  result = 10003;
+  await assert.rejects(
+    getGuildInfo(credential, 'sample'),
+    (error: unknown) => error instanceof GuildRpcError && error.code === result,
+  );
+});
+
+test('论坛子频道传回原始游标，移除跨页重复并保留数字终止标记所在页', async (t) => {
+  const outbound: Record<string, unknown>[] = [];
+  const channelId = '1234';
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.match(
+      new URL(url).pathname,
+      /trpc\.qchannel\.commreader\.ComReader\/GetChannelTimelineFeeds$/,
+    );
+    const headers = new Headers(init.headers);
+    assert.equal(headers.get('x-oidb'), '{"uint32_service_type":10}');
+    assert.equal(headers.get('cookie'), 'p_uin=o10001; p_skey=fixture; uin=10001');
+    outbound.push(JSON.parse(String(init.body)));
+    const first = outbound.length === 1;
+    return Response.json({
+      retcode: 0,
+      data: {
+        vecFeed: (first ? ['post1', 'post2', 'post2'] : ['post2', 'post3']).map((id) => ({ id })),
+        isFinish: first ? 0 : 1,
+        feedAttchInfo: first ? 'opaque+token=' : '',
+      },
+    });
+  });
+  const first = await getGuildFeedPage(credential, guild.guildId, { channelId });
+  assert.ok(first.next);
+  assert.deepEqual(
+    first.items.map((item) => item.id),
+    ['post1', 'post2'],
+  );
+  await assert.rejects(
+    getGuildFeedPage(credential, guild.guildId, { channelId: '1235', cursor: first.next }),
+    /游标与频道、子频道或排序不匹配/,
+  );
+  const last = await getGuildFeedPage(credential, guild.guildId, { channelId, cursor: first.next });
+  assert.deepEqual(
+    last.items.map((item) => item.id),
+    ['post3'],
+  );
+  assert.equal(last.next, null);
+  assert.deepEqual(outbound[0]?.channelSign, { guild_id: guild.guildId, channel_id: channelId });
+  assert.deepEqual(
+    outbound.map((body) => body.sortOption),
+    [1, 1],
+  );
+  assert.deepEqual(
+    outbound.map((body) => body.feedAttchInfo),
+    ['', 'opaque+token='],
+  );
+});
+
+test('频道首页支持热门和新回复，并拒绝停滞的游标', async (t) => {
+  const outbound: Record<string, unknown>[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.match(new URL(url).pathname, /trpc\.qchannel\.commreader\.ComReader\/GetGuildFeeds$/);
+    assert.equal(new Headers(init.headers).get('x-oidb'), '{"uint32_service_type":13}');
+    outbound.push(JSON.parse(String(init.body)));
+    return Response.json({
+      retcode: 0,
+      data: { isFinish: null, feedAttchInfo: 'same', vecFeed: [{ id: 'post1' }] },
+    });
+  });
+  const first = await getGuildFeedPage(credential, 'sample');
+  assert.ok(first.next);
+  await assert.rejects(
+    getGuildFeedPage(credential, 'sample', { cursor: first.next }),
+    /缺少有效的续页/,
+  );
+  await getGuildFeedPage(credential, 'sample', { sort: 'replied' });
+  assert.deepEqual(
+    outbound.map((body) => [body.guild_number, body.sortOption, body.get_type]),
+    [
+      ['sample', 0, 1],
+      ['sample', 0, 1],
+      ['sample', 2, 2],
+    ],
+  );
+});
+
+test('频道置顶保留帖子 ID 和原始字段', async (t) => {
+  const top = { feed_id: 'post1', feed_abstract: { title: '置顶样本' } };
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.match(new URL(url).pathname, /trpc\.qchannel\.commreader\.ComReader\/GetTopFeeds$/);
+    assert.equal(
+      new Headers(init.headers).get('x-oidb'),
+      '{"uint32_service_type":5,"uint32_command":"0x10d8"}',
+    );
+    assert.deepEqual(JSON.parse(String(init.body)), { guild_id: guild.guildId });
+    return Response.json({ retcode: 0, data: { top_feeds: [top] } });
+  });
+  assert.deepEqual(await getGuildTopFeeds(credential, guild.guildId), [top]);
 });

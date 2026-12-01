@@ -12,9 +12,16 @@
 | `getGuildDynamicPage(credential, tab, cursor?)` | `hot` 为热门，`latest` 为最新。每种标签有独立的会话和页序。 |
 | `getGuildRecommendations(credential, cursor?)` | 按网页的方式成批加载「发现频道」。服务端可能重复推荐同一个频道。 |
 | `searchGuildGlobal(credential, keyword, cursor?)` | 全局搜索的「全部」标签。每条结果保留原始字段，并提供解码后的 `layout` 对象。 |
+| `getGuildInfo(credential, guild)` | 按频道短号或内部 ID 获取资料、子频道与分类。频道 ID 和子频道 ID 都是字符串。 |
+| `getGuildTopFeeds(credential, guild)` | 获取频道首页置顶项，结果包含 `feed_id` 和服务端原始字段。 |
+| `getGuildFeedPage(credential, guild, options?)` | 获取频道首页帖子。设置 `options.channelId` 后读取对应的论坛子频道。 |
 
 首屏省略游标。续页传入上一页的 `next`，它为 `null` 时结束。发现频道没有已验证的固定页码或完整遍历语义。
 调用方提供已有的 `{ uin, pskey }`，其中 `pskey` 对应 `pd.qq.com`。服务端错误交回调用方处理，票据可持续复用至明确失效。
+
+频道首页默认按 `hot` 排序，论坛子频道默认按 `published` 排序。两者都支持 `published`（新发表）和 `replied`（新回复）。
+使用 `getGuildFeedPage` 续页时保持频道、子频道和排序一致，并在 `options.cursor` 传入上一页的 `next`。
+接口按帖子 `id` 过滤当前页内部及与上一页重叠的条目，终页也可能有帖子。
 
 ## 历史迁移记录
 

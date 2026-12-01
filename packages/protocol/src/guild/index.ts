@@ -1,5 +1,21 @@
+export {
+  type GuildFeed,
+  type GuildFeedCursor,
+  type GuildFeedPage,
+  type GuildFeedPageOptions,
+  type GuildFeedSort,
+  type GuildTopFeed,
+  getGuildFeedPage,
+  getGuildTopFeeds,
+} from './feeds';
 export { type GuildMembership, getMyGuilds, parseMyGuilds } from './home';
 export { GuildRpcError, type GuildWebCredential } from './http';
+export {
+  type GuildInfo,
+  type GuildSubchannel,
+  type GuildSubchannelCategory,
+  getGuildInfo,
+} from './info';
 export { type NuxtSsrOptions, type NuxtSsrPayload, parseNuxtSsrHtml } from './nuxt-ssr';
 export {
   type GuildChannelRecommendation,

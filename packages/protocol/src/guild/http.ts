@@ -3,7 +3,7 @@ import { WebRequestError, webRequestJson, webRequestText } from '../web/http';
 import { isRecord } from './records';
 
 export const GUILD_WEB_ORIGIN = 'https://pd.qq.com';
-const RPC_PREFIX = '/qunng/guild/gotrpc/auth/trpc.group_pro.';
+const RPC_PREFIX = '/qunng/guild/gotrpc/auth/trpc.';
 const USER_AGENT =
   'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 
@@ -47,10 +47,23 @@ export function requestGuildHome(
 
 interface GuildRpcOptions {
   body: Record<string, unknown>;
+  namespace?: 'group_pro' | 'qchannel';
+  queryFlag?: string;
   referer?: string;
   oidb?: Record<string, number | string>;
   bareUin?: boolean;
   signal?: AbortSignal | undefined;
+}
+
+/** 网页用纯数字定位内部频道 ID，其余取值作为频道短号。 */
+export function guildPageTarget(guild: string) {
+  if (!guild.trim()) throw new TypeError('QQ 频道短号或 ID 不能为空');
+  const guildId = /^\d+$/.test(guild) ? guild : undefined;
+  return {
+    guildId,
+    selector: guildId ? { guild_id: guildId } : { guild_number: guild },
+    referer: `/g/${encodeURIComponent(guild)}`,
+  };
 }
 
 export async function requestGuildRpc(
@@ -59,7 +72,9 @@ export async function requestGuildRpc(
   options: GuildRpcOptions,
 ): Promise<Record<string, unknown>> {
   const cookie = guildCookie(credential, options.bareUin);
-  const url = `${GUILD_WEB_ORIGIN}${RPC_PREFIX}${method}?bkn=${computeBkn(credential.pskey)}`;
+  const namespace = options.namespace ?? 'group_pro';
+  const flag = options.queryFlag ? `${encodeURIComponent(options.queryFlag)}&` : '';
+  const url = `${GUILD_WEB_ORIGIN}${RPC_PREFIX}${namespace}.${method}?${flag}bkn=${computeBkn(credential.pskey)}`;
   const response = await webRequestJson<unknown>(url, {
     method: 'POST',
     cookie,
