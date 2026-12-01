@@ -59,7 +59,13 @@ export interface GuildPostReplyPage {
   next: GuildPostReplyCursor | null;
 }
 
-function postReferer({ guildId, feedId, channelId, authorTinyId, createTime }: GuildPostTarget) {
+export function postReferer({
+  guildId,
+  feedId,
+  channelId,
+  authorTinyId,
+  createTime,
+}: GuildPostTarget) {
   if (!/^\d+$/.test(guildId) || !feedId.trim()) {
     throw new TypeError('QQ 频道帖子需要内部频道 ID 和帖子 ID');
   }

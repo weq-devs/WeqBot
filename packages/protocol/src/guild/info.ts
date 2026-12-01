@@ -25,6 +25,8 @@ export interface GuildInfo {
   profile: string;
   memberCount: number | null;
   channels: GuildSubchannel[];
+  /** 网页没有选择论坛板块时，发帖使用的隐藏子频道。 */
+  defaultPostChannelId?: string;
   categories: GuildSubchannelCategory[];
   uncategorized: GuildSubchannelCategory | null;
   raw: Record<string, unknown>;
@@ -158,6 +160,7 @@ export async function getGuildInfo(
     readCategory,
   );
   const uncategorized = channelInfo.msg_no_classify_category_info;
+  const defaultPostChannel = channels.find(({ raw }) => raw.uint32_hidden_post_channel === 1);
   return {
     guildId: resolvedId,
     guildNumber: guildText(profile.bytes_guild_number),
@@ -165,6 +168,7 @@ export async function getGuildInfo(
     profile: guildText(profile.bytes_profile),
     memberCount: typeof profile.uint32_member_num === 'number' ? profile.uint32_member_num : null,
     channels,
+    ...(defaultPostChannel ? { defaultPostChannelId: defaultPostChannel.channelId } : {}),
     categories,
     uncategorized: isRecord(uncategorized) ? readCategory(uncategorized) : null,
     raw: data,

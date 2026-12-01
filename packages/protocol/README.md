@@ -19,6 +19,12 @@
 | `getGuildCurrentUserInfo(credential, guildId)` | 获取当前账号在频道中的资料，包括 tinyId、昵称和频道内名称。 |
 | `getGuildPostCommentPage(credential, post, cursor?)` | 获取顶层评论。每条评论带有首批 `replies` 和可用的 `nextReplyPage`。 |
 | `getGuildPostReplyPage(credential, post, cursor)` | 续取指定评论的楼中楼回复。首次使用该评论的 `nextReplyPage`，之后使用上一页的 `next`。 |
+| `uploadGuildImage(credential, guild, bytes, signal?)` | 分片上传图片。将返回的图片引用传给发帖、评论或回复入口。 |
+| `publishGuildPost(credential, draft, options)` | 发帖，支持 AI 声明。省略 `channelId` 时读取该频道的默认发帖子频道。 |
+| `createGuildPostComment(credential, detail, content, options)` | 发顶层评论。传入 `getGuildPostDetail` 返回的帖子详情和当前用户资料。 |
+| `createGuildPostReply(credential, detail, draft, options)` | 发楼中楼回复。传入顶层 `comment`，回复楼中楼时再传 `targetReply`。 |
+| `setGuildPostLiked(credential, post, liked)` | 点赞或取消点赞。 |
+| `getGuildPostShareUrl(credential, post)` | 获取帖子分享短链。 |
 
 首屏省略游标。续页传入上一页的 `next`，它为 `null` 时结束。发现频道没有已验证的固定页码或完整遍历语义。
 调用方提供已有的 `{ uin, pskey }`，其中 `pskey` 对应 `pd.qq.com`。服务端错误交回调用方处理，票据可持续复用至明确失效。
@@ -30,6 +36,15 @@
 帖子详情、评论与回复可以共用 `{ guildId, feedId }`。`guildId` 使用字符串形式的内部 ID，`feedId` 可取自帖子列表的 `id`。
 已知时可以补充 `channelId`、`authorTinyId` 和 `createTime`。评论与回复的续页游标包含服务端原始字符串，适用于同一篇帖子。
 `next` 或 `nextReplyPage` 为 `null` 时表示该列表已结束。
+
+发帖、评论和回复共用有序的 `contents`，可混合 `{ type: 'text', text }`、
+`{ type: 'mention', tinyId, nickname }` 与 `{ type: 'face', id }`。表情 `id` 是字符串形式的
+QQ 系统表情 QSid，例如 `'2'` 对应 `/色`。图片通过 `images` 传入，评论或回复沿用网页的一张图限制。
+发帖时传入当前账号在频道里的 `authorTinyId`，可由 `getGuildCurrentUserInfo` 获取。
+
+QQ 发帖、评论和回复要求有效的 `x-turing-signature`。调用方在 `options.sign({ method, body, signal })`
+使用当前 QQ 会话的签名能力并返回请求头值。协议包发送传给签名回调的同一份 JSON 正文。
+这三个入口返回服务端的 `data` 对象。
 
 ## 历史迁移记录
 

@@ -46,12 +46,14 @@ export function requestGuildHome(
 }
 
 interface GuildRpcOptions {
-  body: Record<string, unknown>;
+  body: Record<string, unknown> | string;
   namespace?: 'group_pro' | 'qchannel';
   queryFlag?: string;
   referer?: string;
   oidb?: Record<string, number | string>;
+  signature?: string;
   bareUin?: boolean;
+  allowEmptyData?: boolean;
   signal?: AbortSignal | undefined;
 }
 
@@ -71,25 +73,20 @@ export async function requestGuildRpc(
   method: string,
   options: GuildRpcOptions,
 ): Promise<Record<string, unknown>> {
-  const cookie = guildCookie(credential, options.bareUin);
   const namespace = options.namespace ?? 'group_pro';
-  const flag = options.queryFlag ? `${encodeURIComponent(options.queryFlag)}&` : '';
-  const url = `${GUILD_WEB_ORIGIN}${RPC_PREFIX}${namespace}.${method}?${flag}bkn=${computeBkn(credential.pskey)}`;
-  const response = await webRequestJson<unknown>(url, {
-    method: 'POST',
-    cookie,
-    redirect: 'error',
+  const response = await requestGuildWebPost(credential, `${RPC_PREFIX}${namespace}.${method}`, {
+    queryFlag: options.queryFlag,
+    referer: options.referer,
+    bareUin: options.bareUin,
+    signal: options.signal,
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
-      Origin: GUILD_WEB_ORIGIN,
-      Referer: GUILD_WEB_ORIGIN + (options.referer ?? '/'),
-      'User-Agent': USER_AGENT,
       'x-qq-client-appid': '537246381',
       ...(options.oidb ? { 'x-oidb': JSON.stringify(options.oidb) } : {}),
+      ...(options.signature ? { 'x-turing-signature': options.signature } : {}),
     },
-    body: JSON.stringify(options.body),
-    ...(options.signal ? { signal: options.signal } : {}),
+    body: typeof options.body === 'string' ? options.body : JSON.stringify(options.body),
   });
   if (!isRecord(response) || typeof response.retcode !== 'number') {
     throw new WebRequestError('decode', `QQ 频道 ${method} 缺少有效的响应状态`);
@@ -105,8 +102,47 @@ export async function requestGuildRpc(
       typeof message === 'string' ? message : '',
     );
   }
+  if (options.allowEmptyData && response.data == null) return {};
   if (!isRecord(response.data)) {
     throw new WebRequestError('decode', `QQ 频道 ${method} 缺少响应数据`);
   }
   return response.data;
+}
+
+/** pd.qq.com 同源 POST，供 JSON RPC 和富媒体代理共用。 */
+export function requestGuildWebPost(
+  credential: GuildWebCredential,
+  path: string,
+  options: {
+    body: string | Uint8Array;
+    headers: Record<string, string>;
+    queryFlag?: string | undefined;
+    params?: Record<string, string>;
+    referer?: string | undefined;
+    bareUin?: boolean | undefined;
+    signal?: AbortSignal | undefined;
+    timeoutMs?: number;
+  },
+): Promise<unknown> {
+  const cookie = guildCookie(credential, options.bareUin);
+  const flag = options.queryFlag ? `${encodeURIComponent(options.queryFlag)}&` : '';
+  const query = new URLSearchParams({
+    bkn: String(computeBkn(credential.pskey)),
+    ...options.params,
+  });
+  const url = `${GUILD_WEB_ORIGIN}${path}?${flag}${query}`;
+  return webRequestJson<unknown>(url, {
+    method: 'POST',
+    cookie,
+    redirect: 'error',
+    headers: {
+      Origin: GUILD_WEB_ORIGIN,
+      Referer: GUILD_WEB_ORIGIN + (options.referer ?? '/'),
+      'User-Agent': USER_AGENT,
+      ...options.headers,
+    },
+    body: options.body,
+    timeoutMs: options.timeoutMs,
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
 }
