@@ -1,6 +1,6 @@
 import { WebRequestError } from '../web/http';
 import { GuildRpcError, type GuildWebCredential, guildPageTarget, requestGuildRpc } from './http';
-import { isRecord, readGuildItems } from './records';
+import { guildText, isRecord, readGuildItems } from './records';
 
 export interface GuildSubchannel {
   channelId: string;
@@ -31,10 +31,6 @@ export interface GuildInfo {
 }
 
 const METHOD = 'cmd0x907e.Cmd0x907e/HandleProcess';
-
-function guildText(value: unknown): string {
-  return typeof value === 'string' ? Buffer.from(value, 'base64').toString('utf8') : '';
-}
 
 function readId(value: unknown, field: string): string {
   if (typeof value !== 'string' || !/^\d+$/.test(value)) {

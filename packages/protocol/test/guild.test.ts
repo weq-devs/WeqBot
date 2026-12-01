@@ -2,9 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   GuildRpcError,
+  getGuildCurrentUserInfo,
   getGuildDynamicPage,
   getGuildFeedPage,
   getGuildInfo,
+  getGuildPostCommentPage,
+  getGuildPostDetail,
+  getGuildPostReplyPage,
   getGuildRecommendations,
   getGuildTopFeeds,
   parseMyGuilds,
@@ -300,4 +304,112 @@ test('频道置顶保留帖子 ID 和原始字段', async (t) => {
     return Response.json({ retcode: 0, data: { top_feeds: [top] } });
   });
   assert.deepEqual(await getGuildTopFeeds(credential, guild.guildId), [top]);
+});
+
+test('帖子详情可用最少的 ID 读取，当前资料由服务端识别账号', async (t) => {
+  const post = { guildId: guild.guildId, feedId: 'post1' };
+  const feed = { id: post.feedId, contents: [{ text: '正文样本' }] };
+  const loginUser = { id: '9007199254740999' };
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const parsed = new URL(url);
+    const body = JSON.parse(String(init.body));
+    if (parsed.pathname.endsWith('/GetFeedDetail')) {
+      assert.deepEqual(body.channelSign, { guild_id: post.guildId });
+      assert.equal(body.feedId, post.feedId);
+      assert.equal(body.userId, undefined);
+      return Response.json({ retcode: 0, data: { feed, loginUser } });
+    }
+    assert.match(parsed.pathname, /cmd0xf88\.GetGroupProUserInfo\/HandleProcess$/);
+    assert.match(parsed.search, /^\?fetchCurrentGuildUserInfo&bkn=\d+$/);
+    assert.equal(body.uint64_guild_id, post.guildId);
+    assert.equal(body.uint64_member_tinyid, undefined);
+    return Response.json({
+      retcode: 0,
+      data: {
+        msg_user_info: {
+          uint64_member_tinyid: loginUser.id,
+          bytes_nick_name: Buffer.from('用户样本').toString('base64'),
+        },
+      },
+    });
+  });
+  const detail = await getGuildPostDetail(credential, post);
+  assert.deepEqual(detail.feed, feed);
+  assert.deepEqual(detail.loginUser, loginUser);
+  const user = await getGuildCurrentUserInfo(credential, post.guildId);
+  assert.equal(user.tinyId, loginUser.id);
+  assert.equal(user.nickname, '用户样本');
+});
+
+test('评论与楼中楼分别回传原始游标，保留终页内容', async (t) => {
+  const post = { guildId: guild.guildId, feedId: 'post1' };
+  const commentToken = 'pageNum=2&data=%7B%22n%22%3A18446744073709551615%7D';
+  const replyTokens = ['reply%2Fone+1', 'reply%2Ftwo+2'];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const method = new URL(url).pathname.split('/').at(-1);
+    const body = JSON.parse(String(init.body));
+    if (method === 'GetFeedComments') {
+      assert.equal(body.replyListNum, 1);
+      if (body.attchInfo === '') {
+        return Response.json({
+          retcode: 0,
+          data: {
+            vecComment: [
+              {
+                id: 'comment1',
+                vecReply: [{ id: 'reply1' }],
+                nextPageReply: true,
+                attachInfo: replyTokens[0],
+                replyCount: 3,
+              },
+            ],
+            isFinish: null,
+            attchInfo: commentToken,
+          },
+        });
+      }
+      assert.equal(body.attchInfo, commentToken);
+      return Response.json({
+        retcode: 0,
+        data: { vecComment: [{ id: 'comment2' }], isFinish: 1, attchInfo: commentToken },
+      });
+    }
+    assert.equal(method, 'GetNextPageReplies');
+    assert.equal(body.guild_id, post.guildId);
+    assert.equal(body.feed_id, post.feedId);
+    assert.equal(body.comment_id, 'comment1');
+    const first = body.attach_info === replyTokens[0];
+    if (!first) assert.equal(body.attach_info, replyTokens[1]);
+    return Response.json({
+      retcode: 0,
+      data: {
+        replies: (first ? ['reply1', 'reply2', 'reply2'] : ['reply2', 'reply3']).map((id) => ({
+          id,
+        })),
+        attach_info: replyTokens[1],
+        has_more: first,
+        total_reply_count: 3,
+      },
+    });
+  });
+  const first = await getGuildPostCommentPage(credential, post);
+  assert.ok(first.next);
+  await assert.rejects(
+    getGuildPostCommentPage(credential, { ...post, feedId: 'another' }, first.next),
+    /与帖子不匹配/,
+  );
+  const last = await getGuildPostCommentPage(credential, post, first.next);
+  assert.equal(last.items[0]?.id, 'comment2');
+  assert.equal(last.items[0]?.nextReplyPage, null);
+  assert.equal(last.next, null);
+
+  const comment = first.items[0];
+  assert.ok(comment?.nextReplyPage);
+  assert.deepEqual(comment.replies, [{ id: 'reply1' }]);
+  const replies = await getGuildPostReplyPage(credential, post, comment.nextReplyPage);
+  assert.deepEqual(replies.items, [{ id: 'reply2' }]);
+  assert.ok(replies.next);
+  const finalReplies = await getGuildPostReplyPage(credential, post, replies.next);
+  assert.deepEqual(finalReplies.items, [{ id: 'reply3' }]);
+  assert.equal(finalReplies.next, null);
 });

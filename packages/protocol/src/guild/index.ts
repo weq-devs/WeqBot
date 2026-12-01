@@ -18,6 +18,20 @@ export {
 } from './info';
 export { type NuxtSsrOptions, type NuxtSsrPayload, parseNuxtSsrHtml } from './nuxt-ssr';
 export {
+  type GuildPostComment,
+  type GuildPostCommentCursor,
+  type GuildPostCommentPage,
+  type GuildPostDetail,
+  type GuildPostReply,
+  type GuildPostReplyCursor,
+  type GuildPostReplyPage,
+  type GuildPostTarget,
+  getGuildPostCommentPage,
+  getGuildPostDetail,
+  getGuildPostReplyPage,
+} from './posts';
+export { type GuildCurrentUserInfo, getGuildCurrentUserInfo } from './profile';
+export {
   type GuildChannelRecommendation,
   type GuildDynamicCursor,
   type GuildDynamicTab,

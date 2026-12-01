@@ -15,6 +15,10 @@
 | `getGuildInfo(credential, guild)` | 按频道短号或内部 ID 获取资料、子频道与分类。频道 ID 和子频道 ID 都是字符串。 |
 | `getGuildTopFeeds(credential, guild)` | 获取频道首页置顶项，结果包含 `feed_id` 和服务端原始字段。 |
 | `getGuildFeedPage(credential, guild, options?)` | 获取频道首页帖子。设置 `options.channelId` 后读取对应的论坛子频道。 |
+| `getGuildPostDetail(credential, post)` | 获取帖子内容和登录用户在详情页的状态。 |
+| `getGuildCurrentUserInfo(credential, guildId)` | 获取当前账号在频道中的资料，包括 tinyId、昵称和频道内名称。 |
+| `getGuildPostCommentPage(credential, post, cursor?)` | 获取顶层评论。每条评论带有首批 `replies` 和可用的 `nextReplyPage`。 |
+| `getGuildPostReplyPage(credential, post, cursor)` | 续取指定评论的楼中楼回复。首次使用该评论的 `nextReplyPage`，之后使用上一页的 `next`。 |
 
 首屏省略游标。续页传入上一页的 `next`，它为 `null` 时结束。发现频道没有已验证的固定页码或完整遍历语义。
 调用方提供已有的 `{ uin, pskey }`，其中 `pskey` 对应 `pd.qq.com`。服务端错误交回调用方处理，票据可持续复用至明确失效。
@@ -22,6 +26,10 @@
 频道首页默认按 `hot` 排序，论坛子频道默认按 `published` 排序。两者都支持 `published`（新发表）和 `replied`（新回复）。
 使用 `getGuildFeedPage` 续页时保持频道、子频道和排序一致，并在 `options.cursor` 传入上一页的 `next`。
 接口按帖子 `id` 过滤当前页内部及与上一页重叠的条目，终页也可能有帖子。
+
+帖子详情、评论与回复可以共用 `{ guildId, feedId }`。`guildId` 使用字符串形式的内部 ID，`feedId` 可取自帖子列表的 `id`。
+已知时可以补充 `channelId`、`authorTinyId` 和 `createTime`。评论与回复的续页游标包含服务端原始字符串，适用于同一篇帖子。
+`next` 或 `nextReplyPage` 为 `null` 时表示该列表已结束。
 
 ## 历史迁移记录
 
