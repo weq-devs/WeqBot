@@ -72,7 +72,9 @@ export function parseQzonePostDetail(text: string, hostUin: string, tid: string)
   return {
     post: visiblePost,
     content: post.content,
-    contentHasMore: hasMore(data.has_more_con),
+    // 全文请求带 not_trunc_con=1，实测未截断的正文不返回 has_more_con，缺失即无后续正文；
+    // 缺失仍不算显式完整，contentComplete 只认 0。
+    contentHasMore: data.has_more_con === undefined ? false : hasMore(data.has_more_con),
     contentComplete:
       data.has_more_con === 0 || data.has_more_con === '0' || data.has_more_con === false,
     repost: post.repost ?? null,
