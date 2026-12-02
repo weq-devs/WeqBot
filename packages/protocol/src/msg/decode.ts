@@ -517,12 +517,19 @@ function liftReplyElem(src: Record<string, unknown>): Record<string, unknown> {
   const seqs = (src.origMsgSeq as number[] | undefined) ?? [];
   const seq = seqs[0];
   const pb = src.pbReserve as Uint8Array | undefined;
-  let origSenderUid: string | undefined;
+  let pbReserve:
+    | {
+        origMsgId?: bigint;
+        origSenderUid?: string;
+        origReceiverUid?: string;
+        origMsgIndex?: number;
+      }
+    | undefined;
   if (pb && pb.length > 0) {
     try {
-      origSenderUid = (decode(REPLY_PB_RESERVE, pb) as { origSenderUid?: string }).origSenderUid;
+      pbReserve = decode(REPLY_PB_RESERVE, pb) as typeof pbReserve;
     } catch {
-      origSenderUid = undefined;
+      pbReserve = undefined;
     }
   }
   const rawElems = (src.origElementsRaw as Uint8Array[] | undefined) ?? [];
@@ -544,7 +551,14 @@ function liftReplyElem(src: Record<string, unknown>): Record<string, unknown> {
   }
   if (src.origSenderUin !== undefined) out.origSenderUin = Number(src.origSenderUin);
   if (src.origMsgTime !== undefined) out.origMsgTime = src.origMsgTime;
-  if (origSenderUid !== undefined) out.origSenderUid = origSenderUid;
+  if (pbReserve?.origMsgId !== undefined && pbReserve.origMsgId > 0n) {
+    out.origMsgId = pbReserve.origMsgId;
+  }
+  if (pbReserve?.origSenderUid) out.origSenderUid = pbReserve.origSenderUid;
+  if (pbReserve?.origReceiverUid) out.origReceiverUid = pbReserve.origReceiverUid;
+  if (pbReserve?.origMsgIndex !== undefined && pbReserve.origMsgIndex > 0) {
+    out.origMsgIndex = pbReserve.origMsgIndex;
+  }
   if (origElements.length > 0) out.origElements = origElements;
   return out;
 }
