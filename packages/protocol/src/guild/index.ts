@@ -10,6 +10,14 @@ export {
 } from './feeds';
 export { type GuildMembership, getMyGuilds, parseMyGuilds } from './home';
 export { GuildRpcError, type GuildWebCredential } from './http';
+export {
+  type GuildMessagePage,
+  type GuildMessageQuote,
+  type GuildMessageSegment,
+  type GuildMessageView,
+  decodeGuildMessage,
+  getGuildMessages,
+} from './messages';
 export { type GuildUploadedImage, uploadGuildImage } from './images';
 export {
   type GuildInfo,
@@ -56,3 +64,4 @@ export {
   getGuildRecommendations,
 } from './recommendations';
 export { type GuildSearchCursor, type GuildSearchItem, searchGuildGlobal } from './search';
+export { type GuildVoiceMember, type GuildVoiceRoom, getGuildVoiceRoom } from './voice';
