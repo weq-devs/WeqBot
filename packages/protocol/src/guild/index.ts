@@ -9,6 +9,11 @@ export {
   getGuildTopFeeds,
 } from './feeds';
 export { type GuildMembership, getMyGuilds, parseMyGuilds } from './home';
+export {
+  type GuildMember,
+  listGuildMembers,
+  searchGuildMembers,
+} from './members';
 export { GuildRpcError, type GuildWebCredential } from './http';
 export {
   type GuildMessagePage,
