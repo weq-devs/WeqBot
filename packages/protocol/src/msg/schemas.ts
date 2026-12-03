@@ -351,8 +351,19 @@ export const REPLY_ELEMENT: ProtoMessage = message([
   f('pbReserve', 8, 'bytes'),
 ]);
 
-/** REPLY_ELEMENT.pbReserve（tag 8）：field 6 = 原消息发送者 uid。 */
-export const REPLY_PB_RESERVE: ProtoMessage = message([f('origSenderUid', 6, 'string')]);
+/**
+ * REPLY_ELEMENT.pbReserve（tag 8）：
+ *   - field 3 = messageId（私聊 (0x01000000 << 32) | random，对应本地库 47416）；
+ *   - field 6 = 原消息发送者 uid；
+ *   - field 7 = 原消息接收者 uid；
+ *   - field 8 = friendSeq（私聊会话序号 40003，对应本地库 47419）。
+ */
+export const REPLY_PB_RESERVE: ProtoMessage = message([
+  f('origMsgId', 3, 'uint64'),
+  f('origSenderUid', 6, 'string'),
+  f('origReceiverUid', 7, 'string'),
+  f('origMsgIndex', 8, 'uint32'),
+]);
 
 // ---------- elem(tag=24) 钱包 / 红包 ----------
 

@@ -176,10 +176,14 @@ function defaultRandom(): number {
   return randomInt(1, 0x7fffffff);
 }
 
-/** 进程内的 clientSequence 游标，从 1 到 uint32 上限循环。 */
-let clientSequenceCursor = 0;
+/**
+ * 进程内的 clientSequence 游标：从随机起点（避开 1..9999 的小号撞车区间）开始递增，
+ * 降低重启后与同会话历史 40005 clientSeq 撞号的概率；若业务层掌握本地会话水位，
+ * 仍可通过 params.clientSequence 显式传入。
+ */
+let clientSequenceCursor = randomInt(10_000, 0x7000_0000);
 export function nextClientSequence(): number {
-  clientSequenceCursor = (clientSequenceCursor % 0xffffffff) + 1;
+  clientSequenceCursor = (clientSequenceCursor % 0x7fff_ffff) + 1;
   return clientSequenceCursor;
 }
 

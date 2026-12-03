@@ -43,7 +43,7 @@ import {
 import { uploadLegacyImage } from '../highway/legacy-image-upload';
 import type { PttWaveformSource } from '../highway/ptt-waveform';
 import { encode } from '../protobuf';
-import { ELEM, MARKDOWN_COMMON_PB, TEXT_PB_RESERVE } from './schemas';
+import { ELEM, MARKDOWN_COMMON_PB, REPLY_PB_RESERVE, TEXT_PB_RESERVE } from './schemas';
 import {
   EMOJI_BOUNCE_EXTRA,
   FLASH_PHOTO_FALLBACK_TEXT,
@@ -150,7 +150,15 @@ export interface SendReplyElement {
    * `docs/develop/send-message.md` 的「引用指针」。
    */
   origMsgSeq: number;
+  /** 私聊会话级序号（列 40003，写入 pbReserve.8 friendSeq，对应本地库 47419）。 */
+  origMsgIndex?: number;
+  /** 被引用消息的 64 位 messageId（写入 pbReserve.3，私聊为 (0x01000000 << 32) | random）。 */
+  origMsgId?: bigint | string | number;
   origSenderUin?: number;
+  /** 原消息发送者 uid（写入 pbReserve.6）。 */
+  origSenderUid?: string;
+  /** 原消息接收者 uid（写入 pbReserve.7）。 */
+  origReceiverUid?: string;
   origMsgTime?: number;
   /** 被引用消息的元素（会逐个编码成嵌套 Element bytes，缺省用 origElementsRaw）。 */
   origElements?: SendElement[];
@@ -835,7 +843,25 @@ function buildEmojiBounceElem(element: SendEmojiBounceElement): Record<string, u
   };
 }
 
-function buildReplyElem(element: SendReplyElement): Record<string, unknown> {
+function parsePositiveUint64(value: bigint | string | number | undefined): bigint | undefined {
+  if (typeof value === 'bigint') return value > 0n ? value : undefined;
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value > 0 ? BigInt(value) : undefined;
+  }
+  if (typeof value === 'string') {
+    const text = value.trim();
+    if (!/^[1-9]\d*$/.test(text)) return undefined;
+    try {
+      const parsed = BigInt(text);
+      return parsed > 0n && parsed <= 0xffff_ffff_ffff_ffffn ? parsed : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+function buildReplyElem(element: SendReplyElement, scene?: SendScene): Record<string, unknown> {
   const seq = requirePositiveInt(element.origMsgSeq, 'origMsgSeq', 'reply');
   const outgoing: Record<string, unknown> = { origMsgSeq: [seq] };
   if (element.origSenderUin !== undefined) outgoing.origSenderUin = element.origSenderUin;
@@ -846,6 +872,27 @@ function buildReplyElem(element: SendReplyElement): Record<string, unknown> {
     outgoing.origElementsRaw = element.origElements.map((quoted) =>
       encode(ELEM, buildSendElem(quoted)),
     );
+  }
+  const pbReserve: Record<string, unknown> = {};
+  const origMsgId = parsePositiveUint64(element.origMsgId);
+  if (origMsgId !== undefined) pbReserve.origMsgId = origMsgId;
+  if (typeof element.origSenderUid === 'string' && element.origSenderUid.trim()) {
+    pbReserve.origSenderUid = element.origSenderUid.trim();
+  }
+  if (typeof element.origReceiverUid === 'string' && element.origReceiverUid.trim()) {
+    pbReserve.origReceiverUid = element.origReceiverUid.trim();
+  }
+  if (
+    scene !== 'group' &&
+    element.origMsgIndex !== undefined &&
+    Number.isSafeInteger(element.origMsgIndex) &&
+    element.origMsgIndex > 0 &&
+    element.origMsgIndex <= 0xffff_ffff
+  ) {
+    pbReserve.origMsgIndex = element.origMsgIndex;
+  }
+  if (Object.keys(pbReserve).length > 0) {
+    outgoing.pbReserve = encode(REPLY_PB_RESERVE, pbReserve);
   }
   return { replyElement: outgoing };
 }
@@ -892,7 +939,7 @@ function buildForwardElem(element: SendForwardElement): Record<string, unknown> 
 }
 
 /** 单个元素 → Elem proto 对象。 */
-function buildSendElem(element: SendElement): Record<string, unknown> {
+function buildSendElem(element: SendElement, scene?: SendScene): Record<string, unknown> {
   switch (element.kind) {
     case 'flashPhoto':
       // 闪照是 1 → 2（图片 elem + 兜底文本 elem），走 buildSendElemList。
@@ -923,7 +970,7 @@ function buildSendElem(element: SendElement): Record<string, unknown> {
     case 'mface':
       return buildMfaceElem(element);
     case 'reply':
-      return buildReplyElem(element);
+      return buildReplyElem(element, scene);
     case 'ark':
       return {
         lightApp: { data: deflatePayload(requireNonEmpty(element.arkData, 'arkData', 'ark')) },
@@ -1053,9 +1100,9 @@ function buildFlashPhotoElemsFromPic(
  * 绝大多数元素是一对一；闪照是唯一的一对多（图片 + 兜底文本），所以打包入口都走
  * 这里而不是直接 {@link buildSendElem}。
  */
-function buildSendElemList(element: SendElement): Record<string, unknown>[] {
+function buildSendElemList(element: SendElement, scene?: SendScene): Record<string, unknown>[] {
   if (element.kind === 'flashPhoto') return buildFlashPhotoElems(element);
-  return [buildSendElem(element)];
+  return [buildSendElem(element, scene)];
 }
 
 /**
@@ -1188,7 +1235,10 @@ export function buildSendElems(
   }
   // 装扮先校验、先打包：坏 id 要在打包任何元素之前就报错。
   const dressElems = buildDressElems(options.dress, options.includeDefaultDress);
-  return [...dressElems, ...elements.flatMap((element) => buildSendElemList(element))];
+  return [
+    ...dressElems,
+    ...elements.flatMap((element) => buildSendElemList(element, options.scene)),
+  ];
 }
 
 // ───────────────────────── 媒体元素（先上传再打包） ─────────────────────────
@@ -1308,7 +1358,7 @@ export async function buildSendElemsWithMedia(
 
   const hasMedia = elements.some((element) => isSendUploadElement(element));
   if (!hasMedia) {
-    return [...dressElems, ...elements.flatMap((element) => buildSendElemList(element))];
+    return [...dressElems, ...elements.flatMap((element) => buildSendElemList(element, ctx.scene))];
   }
 
   // 每个槽位是一组 elem：媒体元素上传后才填，闪照这种一对多元素直接占满自己的槽位。
@@ -1318,7 +1368,7 @@ export async function buildSendElemsWithMedia(
       assertUploadElement(element);
       slots.push(null);
     } else {
-      slots.push(buildSendElemList(element));
+      slots.push(buildSendElemList(element, ctx.scene));
     }
   }
 

@@ -130,3 +130,45 @@ test('PbSendMsg group messages encode an increasing client sequence by default',
   assert.equal(decode(SEND_MESSAGE_REQUEST, first.bytes).clientSequence, first.clientSequence);
   assert.equal(decode(SEND_MESSAGE_REQUEST, second.bytes).clientSequence, second.clientSequence);
 });
+
+test('引用回复编码并回读 pbReserve 中的 origMsgId / origSenderUid / origReceiverUid / origMsgIndex', () => {
+  const origMsgId = (0x0100_0000n << 32n) | 123456n;
+  const { bytes } = buildSendRequest({
+    userUin: 123,
+    userUid: 'u_peer',
+    elements: [
+      {
+        kind: 'reply',
+        origMsgSeq: 117,
+        origMsgIndex: 19377,
+        origMsgId,
+        origSenderUin: 10001,
+        origSenderUid: 'u_me',
+        origReceiverUid: 'u_peer',
+        origMsgTime: 1796234930,
+        origElements: [{ kind: 'text', textContent: '原文' }],
+      },
+      { kind: 'text', textContent: '然而' },
+    ],
+    clientSequence: 50001,
+    random: 7,
+    msgFlag: 123,
+  });
+  const body = decode(SEND_MESSAGE_REQUEST, bytes).messageBody as RawMessageBody['body'];
+  const decoded = decodeMessage(encode(PUSH_MSG_BODY, { body }));
+  assert.deepEqual(decoded.elements, [
+    {
+      kind: 'reply',
+      origMsgSeq: 117,
+      origClientSeq: 117,
+      origMsgIndex: 19377,
+      origMsgId,
+      origSenderUin: 10001,
+      origSenderUid: 'u_me',
+      origReceiverUid: 'u_peer',
+      origMsgTime: 1796234930,
+      origElements: [{ kind: 'text', textContent: '原文' }],
+    },
+    { kind: 'text', textContent: '然而' },
+  ]);
+});
