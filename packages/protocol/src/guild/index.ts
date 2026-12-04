@@ -11,6 +11,9 @@ export {
 export { type GuildMembership, getMyGuilds, parseMyGuilds } from './home';
 export {
   type GuildMember,
+  type GuildMemberCursor,
+  type GuildMemberPage,
+  getGuildMemberPage,
   listGuildMembers,
   searchGuildMembers,
 } from './members';

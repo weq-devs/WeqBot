@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { listGuildMembers, searchGuildMembers } from '@weqbot/protocol/guild';
+import { getGuildMemberPage, listGuildMembers, searchGuildMembers } from '@weqbot/protocol/guild';
 
 const credential = { uin: '10001', pskey: 'fixture' };
 const guildId = '591386364031612875';
@@ -69,6 +69,77 @@ test('成员列表合并频道主/管理员/普通成员并按 tinyId 去重', a
       { tinyId: '3', name: '冷语枫', avatarUrl: '', role: 1 },
     ],
   );
+});
+
+test('频道成员页保留身份组并原样传回续页游标', async (t) => {
+  const target = { guildId, channelId: '30001' };
+  const token = b64('v1{"synthetic":"fixture"}');
+  const member = (tinyId: string, name: string) => ({
+    uint64_tinyid: tinyId,
+    bytes_member_name: b64(name),
+  });
+  const group = (id: string, name: string, rows: ReturnType<typeof member>[]) => ({
+    role_id: id,
+    name: b64(name),
+    rpt_member_list: rows,
+  });
+  const requests: Record<string, unknown>[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url: string, request: RequestInit) => {
+    requests.push(JSON.parse(String(request.body)));
+    return Response.json({
+      retcode: 0,
+      data:
+        requests.length === 1
+          ? {
+              role_member_list: [
+                group('100', '摄影师', [member('1', '小周'), member('3', '小陈')]),
+                group('4', '频道主', [member('1', '小周')]),
+                group('5', '子频道管理员', [member('4', '小江')]),
+              ],
+              rpt_msg_admin_list: [member('2', '小吴')],
+              rpt_msg_robot_list: [member('5', '频道助手')],
+              rpt_msg_normal_member_list: [member('3', '小陈'), member('6', '小季')],
+              uint64_next_index: '3219',
+              bytes_trans_buf: token,
+              uint32_all_is_finished: 0,
+            }
+          : {
+              rpt_msg_normal_member_list: [member('7', '小丁')],
+              uint64_next_index: '6000',
+              bytes_trans_buf: token,
+              uint32_all_is_finished: 1,
+            },
+    });
+  });
+
+  const first = await getGuildMemberPage(credential, target);
+  assert.deepEqual(
+    first.items.map(({ tinyId, identity }) => [tinyId, identity.name]),
+    [
+      ['1', '频道主'],
+      ['2', '管理员'],
+      ['5', '机器人'],
+      ['4', '子频道管理员'],
+      ['3', '摄影师'],
+      ['6', '普通成员'],
+    ],
+  );
+  assert.deepEqual(first.next, { index: '3219', transBuf: token });
+  const second = await getGuildMemberPage(credential, target, first.next!);
+  assert.deepEqual(
+    second.items.map(({ name }) => name),
+    ['小丁'],
+  );
+  assert.equal(second.next, null);
+  assert.equal(requests[0]?.uint64_guild_id, guildId);
+  assert.equal(requests[0]?.uint64_channel_id, target.channelId);
+  assert.equal(requests[0]?.role_id_index, '2');
+  assert.equal(requests[0]?.uint64_start_index, '0');
+  assert.equal(requests[0]?.bytes_trans_buf, null);
+  assert.equal(requests[1]?.uint64_channel_id, target.channelId);
+  assert.equal(requests[1]?.role_id_index, undefined);
+  assert.equal(requests[1]?.uint64_start_index, '3219');
+  assert.equal(requests[1]?.bytes_trans_buf, token);
 });
 
 test('成员搜索走 member_search_interface，昵称直接取回', async (t) => {
