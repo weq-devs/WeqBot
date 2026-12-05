@@ -168,6 +168,12 @@ export interface QrSnapshot {
   uin?: string;
   expiresAt: number;
   error?: string;
+  /**
+   * 来源。缺省 = 独立扫码流程；`quick-login` = 快登被判定为异常设备时下发的
+   * 码（手机未登录该账号，扫码登录后 native 会继续确认）。这类二维码不归扫码
+   * 面板管，登录结果由正在进行的登录请求给出。
+   */
+  origin?: 'qr-login' | 'quick-login';
 }
 
 export interface LoginApi {
@@ -471,6 +477,10 @@ export interface HealthApi {
  *
  * `unusual-device` 是重点 —— 服务端把设备判成异常设备时，native 会等用户在手机
  * 上点「确认登录」，最长 45 秒；没有这条事件页面就只剩一个转圈。
+ *
+ * `info` 里可能出现「先扫码登录」的提示：异常设备确认期间如果手机还没登录该
+ * 账号，服务端要求用户扫码登录后再确认（二维码由 `qrLogin` 的扫码页展示，
+ * 快登这条链路只透传这句文案）。
  */
 export interface LoginProgressEvent {
   kind: 'state' | 'unusual-device' | 'qr-state' | 'info';

@@ -304,6 +304,14 @@ export interface QrSnapshot {
   expiresAt: number;
   /** 失败原因（过期 / 取消 / 原生报错）。 */
   error?: string;
+  /**
+   * 来源。缺省 = 独立的 `qrLogin` 扫码流程；`quick-login` = 快登异常设备确认
+   * 期间下发的码（手机还没登录该账号，扫完在手机上登录后 native 会自己继续）。
+   *
+   * 页面据此区分文案与收尾：快登这条不归扫码面板管，登录成功/失败由
+   * `startAccount` 的返回决定，不需要页面调 `cancelQr`。
+   */
+  origin?: 'qr-login' | 'quick-login';
 }
 
 export class ConsoleRuntime {
@@ -1195,7 +1203,11 @@ export class ConsoleRuntime {
     // 登录（quickLogin）一直用它；重新扫码 = 换设备身份（与 QQ 自己的扫码语义一致）。
     const guid = randomGuid();
 
-    const snapshot: QrSnapshot = { state: 'waiting-scan', expiresAt: Date.now() + QR_TIMEOUT_MS };
+    const snapshot: QrSnapshot = {
+      state: 'waiting-scan',
+      expiresAt: Date.now() + QR_TIMEOUT_MS,
+      origin: 'qr-login',
+    };
     const promise = this.runQrLogin(snapshot, binding, environment, guid);
     this.qr = { snapshot, promise };
     return snapshot;
@@ -1479,8 +1491,14 @@ export class ConsoleRuntime {
       // 登录进度：上线期间页面要能显示「请在手机上确认」这类提示。
       // 只在 starting 阶段转发 —— 长跑重登时页面在看控制台，这条事件没有用处，
       // 反而会把「已上线」的界面弄成不确定状态。
+      // `qr-code` 单独走二维码通道：它的 PNG 走 `QrSnapshot.image`（base64），
+      // 与登录页现有的扫码面板同一套展示，页面不用为快登分支再写一份。
       bot.events.on('login-progress', (event) => {
         if (this.phase !== 'starting') return;
+        if (event.event.kind === 'qr-code') {
+          this.emitQuickLoginQr(event.event);
+          return;
+        }
         this.emitProgress(event.event);
       }),
       bot.events.on('heartbeat', (event) => {
@@ -1515,6 +1533,24 @@ export class ConsoleRuntime {
 
   private emitQr(snapshot: QrSnapshot): void {
     this.events.emit('console', { qr: snapshot } as never);
+  }
+
+  /**
+   * 快登异常设备确认期间下发的二维码：复用扫码面板的 `qr` 通道。
+   *
+   * 为什么不走 `progress`：进度事件只承载一句话（SSE 里是纯 JSON），PNG 有几十
+   * KB，走 `QrSnapshot.image`（base64）页面才不用为快登分支再写一份展示逻辑。
+   * `expiresAt` 按 native 的 45 秒流程窗口给，页面的倒计时与扫码页一致。
+   */
+  private emitQuickLoginQr(event: LoginProgressEvent): void {
+    const snapshot: QrSnapshot = {
+      ...(event.qrUrl ? { url: event.qrUrl } : {}),
+      ...(event.qrImage ? { image: Buffer.from(event.qrImage).toString('base64') } : {}),
+      state: 'waiting-scan',
+      expiresAt: Date.now() + QR_TIMEOUT_MS,
+      origin: 'quick-login',
+    };
+    this.emitQr(snapshot);
   }
 
   /**

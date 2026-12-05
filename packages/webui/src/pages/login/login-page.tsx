@@ -72,6 +72,13 @@ export function LoginPage({
    * 页面必须把「请在手机上确认」显示出来，否则用户只能看着转圈。
    */
   const [progress, setProgress] = useState<LoginProgressEvent>();
+  /**
+   * 快登异常设备确认期间下发的二维码（`origin === 'quick-login'`）。
+   *
+   * 手机还没登录该账号时，native 要求用户先扫码登录，扫完它自己继续确认；
+   * 页面只负责把这张码放到进度条下面。
+   */
+  const [quickQr, setQuickQr] = useState<QrSnapshot>();
 
   /**
    * 拉账号失败 = 控制台进程可能已经退了。常驻一条 toast，恢复后原地替换成
@@ -104,10 +111,19 @@ export function LoginPage({
 
   const onConsole = useEffectEvent((event: ConsoleStateEvent) => {
     if (event.progress) setProgress(event.progress);
-    if (qrOpen && event.qr) setQr(event.qr);
+    if (event.qr?.origin === 'quick-login') {
+      // 快登异常设备确认时下发的码：手机还没登录该账号，先扫码登录再确认。
+      // 它不是扫码页（`QrPanel`）的那张码 —— 那一路由 `startQr()` 单独发起。
+      // 只认带 PNG 的快照：WebUI 没有二维码生成库，只给 URL 时无法画出来，
+      // 那种情况保留进度条上的文字提示即可。
+      if (event.qr.image) setQuickQr(event.qr);
+    } else if (qrOpen && event.qr) {
+      setQr(event.qr);
+    }
     if (event.phase === 'online' || event.phase === 'offline') {
       setStarting(undefined);
       setProgress(undefined);
+      setQuickQr(undefined);
     }
   });
   useEffect(() => api.events.subscribe({ onConsole: (event) => onConsole(event) }), []);
@@ -154,6 +170,7 @@ export function LoginPage({
 
   async function login(uin: string, group: AccountGroup) {
     setProgress(undefined);
+    setQuickQr(undefined);
     setStarting(`${group}:${uin}`);
     try {
       const result = await api.login.start(uin, { group });
@@ -175,6 +192,7 @@ export function LoginPage({
       toast.push({ key: 'login', tone: 'error', title: '登录失败', detail: describe(cause) });
       setStarting(undefined);
       setProgress(undefined);
+      setQuickQr(undefined);
     }
   }
 
@@ -335,13 +353,41 @@ export function LoginPage({
                   animate={{ opacity: 1, height: 'auto' }}
                   exit={{ opacity: 0, height: 0 }}
                 >
-                  {progress.kind === 'unusual-device' ? (
+                  {progress.kind === 'unusual-device' ||
+                  progress.state === 'unusual-device-wait' ? (
                     <Smartphone size={15} aria-hidden="true" />
+                  ) : progress.kind === 'info' ? (
+                    <QrCode size={15} aria-hidden="true" />
                   ) : (
                     <LoaderCircle size={15} className="spin" aria-hidden="true" />
                   )}
                   {progress.message}
                 </motion.p>
+              )}
+            </AnimatePresence>
+
+            {/* 快登异常设备确认：手机未登录该账号时服务端会下发二维码，扫码
+                登录后 native 自动继续。只在 `starting` 期间出现，登录结束即收起。 */}
+            <AnimatePresence>
+              {quickQr && starting && (
+                <motion.div
+                  className="login-quick-qr"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                >
+                  <div className="login-qr-frame">
+                    <img
+                      src={`data:image/png;base64,${quickQr.image}`}
+                      alt="登录二维码"
+                      width={196}
+                      height={196}
+                    />
+                  </div>
+                  <p className="login-qr-state" role="status">
+                    手机 QQ 还没有登录该账号：扫码登录后会自动继续确认
+                  </p>
+                </motion.div>
               )}
             </AnimatePresence>
           </motion.div>

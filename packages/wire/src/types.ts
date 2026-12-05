@@ -166,9 +166,13 @@ export interface QuickLoginOptions {
 /**
  * 快登（`quickLogin`）过程中的进度事件。
  *
- * native 的 `QuickLoginEvent` 会把 `unusualDeviceCheckSig` / `qrImage` 这类
- * **认证物料**一并交出来；这里只保留「现在进行到哪一步、要对用户说什么」，
- * 物料不进这一层 —— 上层没有它们的用处，多传一次就多一个泄漏面。
+ * native 的 `QuickLoginEvent` 会把 `unusualDeviceCheckSig` 这类**认证物料**一并
+ * 交出来；这里只保留「现在进行到哪一步、要对用户说什么」，签名物料不进这一层
+ * —— 上层没有它们的用处，多传一次就多一个泄漏面。
+ *
+ * 唯一的例外是 `qr-code` 的图片：异常设备确认时如果手机还没登录该账号，服务端
+ * 要求用户**先扫码登录**，而快登路径不会另开扫码流程 —— 不把这张图传上来，
+ * 用户就永远走不到确认。图按原始字节（PNG）透传，由宿主决定编码。
  *
  * `kind` 的语义：
  *
@@ -176,14 +180,20 @@ export interface QuickLoginOptions {
  * - `unusual-device`：服务端把当前设备判成异常设备，**需要用户在手机上点
  *   「确认登录」**；native 会自己轮询确认结果，调用方只需要把这句话显示出来；
  * - `qr-state`：等待确认期间的状态回显（`waiting-confirm` / `confirmed` …）；
+ * - `qr-code`：异常设备确认时下发的二维码（`qrUrl` / `qrImage` 至少有一个）；
+ *   一个都没有时会退化成 `info`，只带「先扫码登录」的提示；
  * - `info`：其它提示。
  */
 export interface LoginProgressEvent {
-  kind: 'state' | 'unusual-device' | 'qr-state' | 'info';
+  kind: 'state' | 'unusual-device' | 'qr-state' | 'qr-code' | 'info';
   /** 阶段名，如 `easy-login`、`unusual-device-wait`。 */
   state?: string;
   /** 面向用户的一句话；`unusual-device` 一定有值。 */
   message: string;
+  /** `kind == 'qr-code'`：二维码内容（服务端 `QrUrl`）。 */
+  qrUrl?: string;
+  /** `kind == 'qr-code'`：服务端直出的 PNG（原始字节，几十 KB）。 */
+  qrImage?: Uint8Array;
 }
 
 export interface QuickLoginResult {

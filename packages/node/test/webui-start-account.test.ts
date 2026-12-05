@@ -282,6 +282,32 @@ test('startAccount 期间把登录进度转成 SSE 的 progress 字段', async (
   assert.ok(progressEvents.every((item) => item.phase === undefined));
 });
 
+test('快登异常设备下发的二维码走 qr 通道：PNG 转 base64、标 quick-login 来源', async () => {
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const { runtime } = makeRuntime({
+    paths: pathsWith(),
+    loginProgress: [
+      { kind: 'qr-code', qrImage: png, message: '手机还没有登录该账号，先扫码' },
+      { kind: 'unusual-device', message: '等手机确认' },
+    ],
+  });
+  const received: Array<{ progress?: LoginProgressEvent; qr?: { origin?: string } }> = [];
+  runtime.consoleEvents.on('console', (event) => received.push(event as never));
+
+  await runtime.startAccount('10002');
+
+  const qrEvent = received.find((item) => item.qr);
+  assert.ok(qrEvent, '二维码必须推给页面，否则 WebUI 没有可扫的码');
+  assert.equal(qrEvent.qr?.origin, 'quick-login');
+  assert.equal(
+    (qrEvent.qr as { image?: string }).image,
+    png.toString('base64'),
+    'PNG 必须转成 base64 才过得了 SSE 的 JSON',
+  );
+  // 二维码本身不进 progress —— 进度条只放一句话。
+  assert.ok(received.filter((item) => item.progress).every((item) => !item.qr));
+});
+
 test('startAccount 遇到其它 WeqBotError：4xx/5xx 带 code + message，不落成 INTERNAL', async () => {
   // `guard()` 对非 HttpError 一律 500 + INTERNAL，页面只会显示「内部错误」。
   // 登录阶段的所有预期失败都必须先转成 HttpError 再抛出去。

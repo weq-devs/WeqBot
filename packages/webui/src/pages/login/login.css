@@ -363,6 +363,24 @@
   }
 }
 
+/**
+ * 快登异常设备确认时下发的二维码。与扫码页（`.login-qr`）共用 `.login-qr-frame`
+ * 的框与图片规则，只是容器更小、紧贴进度条，避免在账号列表下面撑出一整屏。
+ */
+.login-quick-qr {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: 4px 6px 2px;
+  overflow: hidden;
+}
+
+.login-quick-qr .login-qr-frame {
+  width: 168px;
+  height: 168px;
+  padding: 6px;
+}
+
 /* ─────────────────────── QQ 本体在线徽标（警告） ─────────────────────── */
 
 /*
