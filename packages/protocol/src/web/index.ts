@@ -6,7 +6,7 @@
  *
  * 结构：
  *   - `credential` / `http` / `qzone-pagination`：地基（凭据契约、有界传输、翻页限流）
- *   - `credentials-oidb`：WeqBot 自己的凭据实现（OIDB `0x102a_1` → jump → `0x102a_0`）
+ *   - `credentials-oidb`：账号级 ClientKey → 一次 QZone jump 取 skey，各域 p_skey 单独走 OIDB `0x102a_0`
  *   - `qzone*` / `group-*` / `dress-*` / `collection`：qq.com cgi（WeQ 与 SnowLuma
  *     能力的并集；搬运时只改 import 接缝）
  *

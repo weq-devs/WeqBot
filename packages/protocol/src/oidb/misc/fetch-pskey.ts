@@ -1,6 +1,5 @@
 /**
- * OIDB 0x102A_0 — OIDB fallback used when the ptlogin2 web jump fails to set a
- * `p_skey` cookie for the target domain. Ported from nt_helper
+ * OIDB 0x102A_0 — fetches the requested domain's `p_skey` directly. Ported from nt_helper
  * `src/protocol/service/fetch_pskey.rs` (`fetch_pskey_oidb`).
  *
  * 真机抓包修正：客户端发 `0x102a_0` 时信封带 `reserved = 1`（`60 01`），即

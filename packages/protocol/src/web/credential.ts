@@ -4,8 +4,9 @@
  * **这里只定义「业务层要什么」，不实现「票从哪来」**（D18）。三种来源：
  *
  *   1. `createOidbWebCredentials`（`./credentials-oidb`）—— WeqBot 自己的运行时；
- *      OIDB `0x102a_1` → ptlogin2 jump → `0x102a_0` 兜底，不依赖 QQ 进程。
- *   2. WeQ 宿主注入 —— `ptFetchCredentials`（含「免 attach、只走本地 pt_login」那条）。
+ *      启动时 OIDB `0x102a_1` → 一次 QZone Web jump 获取全局 skey，各域 p_skey 只走
+ *      OIDB `0x102a_0`。
+ *   2. WeQ 宿主注入 —— 由宿主按 QQ 能力档位和 pt_login 设置选择凭据来源。
  *   3. 测试桩。
  *
  * 业务代码（`qzone*.ts`）只认 {@link WebCredential} 与 {@link WebCredentialSource}。

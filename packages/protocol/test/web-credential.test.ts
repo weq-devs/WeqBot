@@ -1,5 +1,5 @@
 /**
- * web 凭据来源（OIDB `0x102a_1` → ptlogin2 jump → `0x102a_0` 兜底）。
+ * web 凭据来源（账号级 OIDB ClientKey → 一次 QZone jump；各域 p_skey 单独走 OIDB `0x102a_0`）。
  *
  * 离线用例：fake native 回 OIDB 响应，fake fetch 回带 Set-Cookie 的跳转链。
  * 验的是「票怎么来」和缓存/失效语义 —— 真机验收见 TODO §12.8 P8.6。
@@ -28,14 +28,17 @@ function clientKeyBytes(): Uint8Array {
   });
 }
 
-function pskeyBytes(domain: string, pskey: string): Uint8Array {
-  return encode(FetchPskeyOidb.respSchema, { items: [{ domain, pskey, expireTime: 0 }] });
+function pskeyBytes(values: Record<string, string>): Uint8Array {
+  return encode(FetchPskeyOidb.respSchema, {
+    items: Object.entries(values).map(([domain, pskey]) => ({ domain, pskey, expireTime: 0 })),
+  });
 }
 
 function fakeNative(
   calls: Call[],
-  pskey: string | null,
+  pskey: string | null | (() => string),
 ): { sendOidbPacket: (...args: unknown[]) => Promise<Uint8Array> } {
+  let reads = 0;
   return {
     sendOidbPacket: async (...args: unknown[]) => {
       const [sessionId, command, subCommand] = args as [number, number, number];
@@ -43,8 +46,13 @@ function fakeNative(
       calls.push({ command, subCommand });
       if (command === 0x102a && subCommand === 1) return clientKeyBytes();
       if (command === 0x102a && subCommand === 0) {
-        if (!pskey) throw new Error('no pskey');
-        return pskeyBytes('qzone.qq.com', pskey);
+        if (!pskey) throw new Error('OIDB p_skey unavailable');
+        const value = typeof pskey === 'function' ? pskey() : pskey;
+        reads += 1;
+        return pskeyBytes({
+          'qzone.qq.com': value,
+          'vip.qq.com': `VIP_${reads}`,
+        });
       }
       throw new Error(`unexpected oidb ${command}_${subCommand}`);
     },
@@ -79,74 +87,68 @@ test('bkn 是 djb2 31 位；cookieHeader 优先用完整 jar', () => {
   );
 });
 
-test('jump 链收齐 Set-Cookie，缺 p_skey 时回退 OIDB，第二次走缓存', async () => {
+test('provider start makes one global QZone jump and each domain p_skey comes from OIDB', async () => {
   const calls: Call[] = [];
   const urls: string[] = [];
   const fetchImpl = (async (url: string) => {
     urls.push(url);
     if (urls.length === 1) {
       return redirect('https://ssl.ptlogin2.qq.com/step2', [
-        'skey=SKEY123; Path=/',
+        'skey=GLOBAL_SKEY; Path=/',
+        'p_skey=JUMP_PSK; Domain=.qq.com; Path=/',
         'pt4_token=T; Path=/',
       ]);
     }
-    return landing(['p_skey=PSKEY123; Domain=.qq.com; Path=/', 'p_uin=o10001; Path=/']);
+    return landing(['RK=QZONE_RK; Domain=.qq.com; Path=/', 'ptcz=QZONE_PTCZ; Path=/']);
   }) as unknown as typeof fetch;
 
   const source = createOidbWebCredentials({
-    native: fakeNative(calls, 'FALLBACK'),
+    native: fakeNative(calls, 'OIDB_PSK'),
     sessionId: SESSION,
     uin: '10001',
     fetchImpl,
   });
 
-  const cred = await source.forDomain('qzone.qq.com');
-  assert.equal(cred.uin, '10001');
-  assert.equal(cred.skey, 'SKEY123');
-  assert.equal(cred.pskey, 'PSKEY123');
-  assert.match(cred.cookie ?? '', /pt4_token=T/);
-  assert.match(cred.cookie ?? '', /p_skey=PSKEY123/);
+  const credential = await source.forDomain('qzone.qq.com');
+  assert.equal(credential.uin, '10001');
+  assert.equal(credential.skey, 'GLOBAL_SKEY');
+  assert.equal(credential.pskey, 'OIDB_PSK');
+  assert.match(credential.cookie ?? '', /pt4_token=T/);
+  assert.match(credential.cookie ?? '', /RK=QZONE_RK/);
+  assert.match(credential.cookie ?? '', /p_skey=OIDB_PSK/);
+  assert.doesNotMatch(credential.cookie ?? '', /JUMP_PSK/);
 
-  // jump URL 必须带 clientKey / keyIndex / clientuin。
   const jump = new URL(urls[0]!);
   assert.equal(jump.origin, 'https://ssl.ptlogin2.qq.com');
   assert.equal(jump.searchParams.get('clientkey'), 'CLIENTKEY');
   assert.equal(jump.searchParams.get('keyindex'), '19');
   assert.equal(jump.searchParams.get('clientuin'), '10001');
 
-  // 第二次同域：不重新换票，也不重新请求。
   const again = await source.forDomain('qzone.qq.com');
-  assert.equal(again.pskey, 'PSKEY123');
+  assert.equal(again.pskey, 'OIDB_PSK');
   assert.equal(urls.length, 2);
-  assert.equal(calls.length, 1);
-});
-
-test('jar 里没有 p_skey 时回退 0x102a_0', async () => {
-  const calls: Call[] = [];
-  const fetchImpl = (async () => landing(['skey=ONLY_SKEY; Path=/'])) as unknown as typeof fetch;
-
-  const source = createOidbWebCredentials({
-    native: fakeNative(calls, 'OIDB_PSKEY'),
-    sessionId: SESSION,
-    uin: '10001',
-    fetchImpl,
-  });
-
-  const cred = await source.forDomain('qzone.qq.com');
-  assert.equal(cred.skey, 'ONLY_SKEY');
-  assert.equal(cred.pskey, 'OIDB_PSKEY');
   assert.deepEqual(
     calls.map((call) => `${call.command}_${call.subCommand}`),
     ['4138_1', '4138_0'],
   );
+
+  const vip = await source.forDomain('vip.qq.com');
+  assert.equal(vip.pskey, 'VIP_2');
+  assert.equal(vip.skey, 'GLOBAL_SKEY');
+  assert.equal(vip.cookie, undefined);
+  assert.equal(urls.length, 2);
+  assert.deepEqual(
+    calls.map((call) => `${call.command}_${call.subCommand}`),
+    ['4138_1', '4138_0', '4138_0'],
+  );
 });
 
-test('invalidate 会清掉缓存并重新换票', async () => {
+test('p_skey OIDB failure does not start another jump or use a fallback', async () => {
   const calls: Call[] = [];
   let hits = 0;
   const fetchImpl = (async () => {
     hits += 1;
-    return landing([`skey=S${hits}; Path=/`, `p_skey=P${hits}; Path=/`]);
+    return landing(['skey=GLOBAL_SKEY; Path=/']);
   }) as unknown as typeof fetch;
 
   const source = createOidbWebCredentials({
@@ -156,10 +158,40 @@ test('invalidate 会清掉缓存并重新换票', async () => {
     fetchImpl,
   });
 
+  await assert.rejects(source.forDomain('qzone.qq.com'), /OIDB p_skey unavailable/);
+  assert.equal(hits, 1);
+  assert.deepEqual(
+    calls.map((call) => `${call.command}_${call.subCommand}`),
+    ['4138_1', '4138_0'],
+  );
+});
+
+test('invalidate refreshes only the domain p_skey and reuses global skey and QZone jar', async () => {
+  const calls: Call[] = [];
+  let hits = 0;
+  let reads = 0;
+  const fetchImpl = (async () => {
+    hits += 1;
+    return landing([`skey=GLOBAL_${hits}; Path=/`, `RK=QZONE_RK_${hits}; Path=/`]);
+  }) as unknown as typeof fetch;
+  const source = createOidbWebCredentials({
+    native: fakeNative(calls, () => `P${++reads}`),
+    sessionId: SESSION,
+    uin: '10001',
+    fetchImpl,
+  });
+
   assert.equal((await source.forDomain('qzone.qq.com')).pskey, 'P1');
   source.invalidate?.('qzone.qq.com');
-  assert.equal((await source.forDomain('qzone.qq.com')).pskey, 'P2');
-  assert.equal(hits, 2);
+  const refreshed = await source.forDomain('qzone.qq.com');
+  assert.equal(refreshed.pskey, 'P2');
+  assert.equal(refreshed.skey, 'GLOBAL_1');
+  assert.match(refreshed.cookie ?? '', /RK=QZONE_RK_1/);
+  assert.equal(hits, 1);
+  assert.deepEqual(
+    calls.map((call) => `${call.command}_${call.subCommand}`),
+    ['4138_1', '4138_0', '4138_0'],
+  );
 });
 
 test('withRetry 只在 WebAuthError 时换票重试一次', async () => {
