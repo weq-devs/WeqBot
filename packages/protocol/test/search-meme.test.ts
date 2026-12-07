@@ -1,0 +1,73 @@
+/** 梗图搜索（`PicSearchSvr.PullPics`）编解码（离线，回包来自真机抓包）。 */
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { SearchMeme } from '../src/msg/search-meme';
+import { decode, encode } from '../src/protobuf';
+
+/**
+ * 真机回包裁短夹具：只留前两条结果 + 顶层 `6`/`7`，字段值与抓包逐字节一致。
+ * 这两条覆盖「原图 == 缩略图尺寸」和「原图/缩略图不同」两种常见形态。
+ */
+const REPLAY = Buffer.from(
+  '1aeb020a20353933643866333861623637393737306638346631303038653832653532666612203539336438663338616236' +
+    '37393737306638346631303038653832653532666618ac0220ac022a7268747470733a2f2f77612e71712e636f6d2f716769' +
+    '662d7765622f35393364386633386162363739373730663834663130303865383265353266662e6a70673f7369676e3d6432' +
+    '66663163323065333763346464623233646431396265353162643161326326743d3137393636333837353730b9693a203539' +
+    '33643866333861623637393737306638346631303038653832653532666640ac0248ac02527868747470733a2f2f77612e71' +
+    '712e636f6d2f716769662d7765622f7468756d622f3539336438663338616236373937373066383466313030386538326535' +
+    '3266662e6a70673f7369676e3d396164306434373636633165356138636138616661653661386136376134343026743d3137' +
+    '393636333837353758b9699001e198011aeb020a203637616436323563643930656361643739386464313037376565646130' +
+    '34646512203637616436323563643930656361643739386464313037376565646130346465188e0220fd012a726874747073' +
+    '3a2f2f77612e71712e636f6d2f716769662d7765622f36376164363235636439306563616437393864643130373765656461' +
+    '303464652e6a70673f7369676e3d636639636634333463346235396430643464333534346232363366363966353026743d31' +
+    '37393636333731333630c14e3a203637616436323563643930656361643739386464313037376565646130346465408e0248' +
+    'fd01527868747470733a2f2f77612e71712e636f6d2f716769662d7765622f7468756d622f36376164363235636439306563' +
+    '616437393864643130373765656461303464652e6a70673f7369676e3d373536626635646532653839336230306264346335' +
+    '303237376234336332376526743d3137393636333731333658c14e9001e19801322065386464626166363564343138666461' +
+    '653562326637393766306264326436363a113238363332353332303138373330323739',
+  'hex',
+);
+
+test('解析回包：两条结果、尺寸/URL/签名完整，requestId 取自顶层 6', () => {
+  const result = SearchMeme.decodeResponse!(REPLAY);
+
+  assert.equal(result.requestId, 'e8ddbaf65d418fdae5b2f797f0bd2d66');
+  assert.equal(result.items.length, 2);
+  assert.deepEqual(result.items[0], {
+    id: '593d8f38ab679770f84f1008e82e52ff',
+    width: 300,
+    height: 300,
+    url: 'https://wa.qq.com/qgif-web/593d8f38ab679770f84f1008e82e52ff.jpg?sign=d2ff1c20e37c4ddb23dd19be51bd1a2c&t=1796638757',
+    thumbUrl:
+      'https://wa.qq.com/qgif-web/thumb/593d8f38ab679770f84f1008e82e52ff.jpg?sign=9ad0d4766c1e5a8ca8afae6a8a67a440&t=1796638757',
+    thumbWidth: 300,
+    thumbHeight: 300,
+    size: 13497,
+  });
+  // 第二条缩略图尺寸与原图不同，解析时各自保留（不能互相覆盖）。
+  assert.deepEqual(
+    { width: result.items[1]!.width, thumbWidth: result.items[1]!.thumbWidth },
+    { width: 270, thumbWidth: 270 },
+  );
+});
+
+test('请求体只编码字段 7（关键词），与抓包一致', () => {
+  const bytes = SearchMeme.encodeRequest!({ keyword: '不明白' });
+  assert.equal(Buffer.from(bytes).toString('hex'), '3a09e4b88de6988ee799bd');
+  assert.deepEqual(decode(SearchMeme.reqSchema, bytes), { keyword: '不明白' });
+  // 直接走 serialize + encode 也是同一条路径。
+  assert.deepEqual(SearchMeme.serialize({ keyword: '不明白' }), { keyword: '不明白' });
+  assert.deepEqual(
+    Buffer.from(encode(SearchMeme.reqSchema, SearchMeme.serialize({ keyword: '不明白' }))).toString(
+      'hex',
+    ),
+    '3a09e4b88de6988ee799bd',
+  );
+});
+
+test('缺 URL 的条目被丢弃（发不出去也不展示）', () => {
+  // 只有 id（字段 1）与宽高，没有 URL。
+  const noUrl = Buffer.from('0a0461626364182a', 'hex');
+  assert.deepEqual(SearchMeme.deserialize(decode(SearchMeme.respSchema, noUrl)).items, []);
+});

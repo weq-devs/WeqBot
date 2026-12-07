@@ -159,6 +159,9 @@ export type {
   LocationRoomMember,
 } from './lbs-share';
 
+export { SearchMeme, searchMeme } from './search-meme';
+export type { MemeSticker, MemeSearchResult } from './search-meme';
+
 export { dumpProto, walkProto, extractPath, protoToJson } from './dump';
 export type {
   DumpOptions,
