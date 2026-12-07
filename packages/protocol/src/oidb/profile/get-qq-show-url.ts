@@ -1,9 +1,6 @@
 // 0xFE1_3 — fetch a user's QQ 秀 (QQ Show) URL.
 //
-// Same command family as GetUserQqLevel (0xFE1_2), sub-command 3. Only
-// requests number-property key 47233 (QQ 秀); the reply nests the url at
-// body → 1 → 2 → 2 → 2, and the property is absent (empty) when the user
-// has no QQ 秀.
+// 同 GetUserQqLevel (0xFE1_2) 的属性结构。47233 返回形象 URL，47237 返回展示状态。
 //
 // `uinForm` is set (envelope reserved=1) so the server takes the UIN-form
 // validation path, same as 0xFE1_2.
@@ -13,8 +10,8 @@ import { toInt } from '../shared';
 import { invokeOidb, type OidbSpec } from '../invoke';
 import type { OidbNative } from '../../transport';
 
-/** QQ 秀 — OIDB 0xFE1_3 number-property key 47233. */
 const QQ_SHOW_KEY = 47233;
+const QQ_SHOW_DISPLAY_KEY = 47237;
 
 const QQ_SHOW_KEY_FIELD = message([{ name: 'key', tag: 1, type: 'uint32' }]);
 
@@ -24,13 +21,20 @@ const QQ_SHOW_REQ = message([
   { name: 'version', tag: 5, type: 'string', force: true },
 ]);
 
+const QQ_SHOW_DISPLAY_ENTRY = message([
+  { name: 'key', tag: 1, type: 'uint32' },
+  { name: 'value', tag: 2, type: 'uint32', force: true },
+]);
+
 const QQ_SHOW_ENTRY = message([
   { name: 'key', tag: 1, type: 'uint32' },
   { name: 'url', tag: 2, type: 'string' },
 ]);
 
-/** The 65-byte wrapper — only field 2 (the entry) carries data. */
-const QQ_SHOW_DATA = message([{ name: 'entry', tag: 2, type: QQ_SHOW_ENTRY }]);
+const QQ_SHOW_DATA = message([
+  { name: 'display', tag: 1, type: QQ_SHOW_DISPLAY_ENTRY },
+  { name: 'entry', tag: 2, type: QQ_SHOW_ENTRY },
+]);
 
 const QQ_SHOW_PROFILE = message([
   { name: 'uin', tag: 1, type: 'uint32' },
@@ -45,6 +49,8 @@ export interface QqShowInfo {
   hasShow: boolean;
   /** QQ 秀图片 URL,未命中时为空字符串。 */
   url: string;
+  /** 47237 的原始数值，未返回时为 null。 */
+  displayStatus: number | null;
 }
 
 export namespace GetQqShowUrl {
@@ -61,7 +67,7 @@ export namespace GetQqShowUrl {
 
   export const serialize = (p: Params): Record<string, unknown> => ({
     uin: p.uin,
-    keys: [{ key: QQ_SHOW_KEY }],
+    keys: [{ key: QQ_SHOW_KEY }, { key: QQ_SHOW_DISPLAY_KEY }],
     version: '',
   });
 
@@ -69,14 +75,15 @@ export namespace GetQqShowUrl {
     const profile = body.profile as Record<string, unknown> | undefined;
     if (!profile) throw new Error('qq show response body missing');
 
-    // No-show replies put an empty message here (decodes to {}); with a show
-    // the entry carries key 47233 + the image url.
-    const entry = (profile.show as Record<string, unknown> | undefined)?.entry as
-      | Record<string, unknown>
-      | undefined;
-    const key = toInt(entry?.key);
-    const url = key === QQ_SHOW_KEY ? ((entry?.url as string | undefined) ?? '') : '';
-    return { uin: toInt(profile.uin), hasShow: url !== '', url };
+    const show = profile.show as Record<string, Record<string, unknown>> | undefined;
+    const entry = show?.entry;
+    const display = show?.display;
+    const url = toInt(entry?.key) === QQ_SHOW_KEY ? ((entry?.url as string | undefined) ?? '') : '';
+    const displayStatus =
+      display?.key === QQ_SHOW_DISPLAY_KEY && typeof display.value === 'number'
+        ? display.value
+        : null;
+    return { uin: toInt(profile.uin), hasShow: url !== '', url, displayStatus };
   };
 
   export const invoke = (nt: OidbNative, pid: number, params: Params): Promise<QqShowInfo> =>

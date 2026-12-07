@@ -1781,8 +1781,12 @@ export function createProtocolBackend(options: ProtocolBackendOptions): OneBotBa
     },
 
     profile: {
-      getQqShowUrl: (userId?: number) =>
-        GetQqShowUrl.invoke(nt, sessionId, { uin: userId ?? selfId }),
+      async getQqShowUrl(userId?: number) {
+        const { uin, hasShow, url } = await GetQqShowUrl.invoke(nt, sessionId, {
+          uin: userId ?? selfId,
+        });
+        return { uin, hasShow, url };
+      },
       async setProfile(patch): Promise<void> {
         await SetSelfProfile.invoke(nt, sessionId, {
           uin: selfUin,
