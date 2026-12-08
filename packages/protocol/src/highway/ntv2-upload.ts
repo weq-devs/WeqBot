@@ -84,6 +84,11 @@ export interface Ntv2UploadParams {
   isGroup: boolean;
   /** 群聊传群号，私聊传对方 uid。 */
   targetIdOrUid: string | number;
+  /**
+   * 临时会话路由头（序列化后的 `RoutingHead` 字节，写入 `scene.c2c` tag 3）。
+   * 群临时会话上传媒体必须携带，否则服务端会返回 `170019003: verify identify fail`。
+   */
+  c2cRoutingHead?: Uint8Array;
   /** OIDB 命令号：图片 0x11C4(群)/0x11C5(私)、语音 0x126E/0x126D、视频 0x11EA/0x11E9。 */
   oidbCmd: number;
   /** `reqHead.common.requestId`：图片 1、视频 3、语音 群 1 / 私聊 4。 */
@@ -128,7 +133,15 @@ async function requestUpload(
         sceneType: params.isGroup ? 2 : 1,
         ...(params.isGroup
           ? { group: { groupUin: Number(params.targetIdOrUid) } }
-          : { c2c: { accountType: 2, targetUid: String(params.targetIdOrUid) } }),
+          : {
+              c2c: {
+                accountType: 2,
+                targetUid: String(params.targetIdOrUid),
+                ...(params.c2cRoutingHead && params.c2cRoutingHead.length > 0
+                  ? { routingHead: params.c2cRoutingHead }
+                  : {}),
+              },
+            }),
       },
       client: { agentType: 2 },
     },

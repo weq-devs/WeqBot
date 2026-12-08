@@ -335,9 +335,11 @@ function resolveMediaContext(
     scene: resolveScene(params),
     ...(params.dress ? { dress: params.dress } : {}),
     includeDefaultDress: params.groupId !== undefined,
-    // 群临时会话不算群场景：上传走私聊形状（与 SnowLuma 一致）。
+    // 群临时会话上传走私聊 NTV2 命令，但必须在 C2CUserInfo.routingHead(tag 3)
+    // 带上来源群号与对方 uid 的 RoutingHead。
     groupId: params.groupId,
     userUid: params.userUid ?? params.groupTemp?.toUid,
+    ...(params.groupTemp ? { tempGroupId: params.groupTemp.groupUin } : {}),
     ...(media.selfUid ? { selfUid: media.selfUid } : {}),
     ...(media.log ? { log: media.log } : {}),
     onUploadProgress: media.onUploadProgress,

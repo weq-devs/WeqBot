@@ -25,6 +25,8 @@ export const NTV2_COMMON_HEAD = message([
 export const NTV2_C2C_USER_INFO = message([
   { name: 'accountType', tag: 1, type: 'uint32' },
   { name: 'targetUid', tag: 2, type: 'string' },
+  /** 临时会话路由头（序列化后的 `RoutingHead` 字节）；普通好友私聊不带。 */
+  { name: 'routingHead', tag: 3, type: 'bytes' },
 ]);
 
 export const NTV2_GROUP_INFO = message([{ name: 'groupUin', tag: 1, type: 'uint32' }]);

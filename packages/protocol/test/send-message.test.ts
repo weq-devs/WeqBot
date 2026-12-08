@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { NTV2_UPLOAD_REQ_TOP, NTV2_UPLOAD_RESP_TOP } from '../src/highway/ntv2-schemas';
 import { decodeMessage, type RawMessageBody } from '../src/msg/decode';
 import { MSG_CONTENT, PUSH_MSG_BODY } from '../src/msg/schemas';
 import { buildSendRequest, buildSendRequestWithMedia } from '../src/msg/send';
-import { SEND_MESSAGE_REQUEST } from '../src/msg/send-schemas';
+import { buildSendElemsWithMedia } from '../src/msg/send-elements';
+import { ROUTING_HEAD, SEND_MESSAGE_REQUEST } from '../src/msg/send-schemas';
 import { decode, encode } from '../src/protobuf';
 
 test('PbSendMsg private text uses UID routing and encodes the zero ContentHead fields', async () => {
@@ -171,4 +173,124 @@ test('引用回复编码并回读 pbReserve 中的 origMsgId / origSenderUid / o
     },
     { kind: 'text', textContent: '然而' },
   ]);
+});
+
+const TINY_PNG = Buffer.from(
+  '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489' +
+    '0000000d4944415478da63f8cf000000040001c028d18a0000000049454e44ae426082',
+  'hex',
+);
+
+function makeFastUploadNtMock() {
+  const calls: Array<{ command: number; subCommand: number; body: Uint8Array }> = [];
+  const resp = Buffer.from(
+    encode(NTV2_UPLOAD_RESP_TOP, {
+      respHead: { retCode: 0 },
+      upload: {
+        msgInfo: {
+          msgInfoBody: [{ index: { fileUuid: 'mock-file-uuid' }, fileExist: true }],
+        },
+      },
+    }),
+  );
+  const nt = {
+    async sendOidbPacket(
+      _sessionId: number,
+      command: number,
+      subCommand: number,
+      body: Buffer,
+    ): Promise<Buffer> {
+      calls.push({ command, subCommand, body: new Uint8Array(body) });
+      return resp;
+    },
+    async sendPacket(): Promise<Buffer> {
+      throw new Error('fast-upload 场景不应触发 highway 会话请求');
+    },
+  };
+  return { nt, calls };
+}
+
+test('群临时会话图片与语音 NTV2 上传请求在 C2CUserInfo tag 3 携带 grpTmp RoutingHead', async () => {
+  const { nt, calls } = makeFastUploadNtMock();
+  await buildSendRequestWithMedia({
+    groupTemp: { groupUin: 654321, toUid: 'u_temp_peer' },
+    elements: [
+      { kind: 'image', source: TINY_PNG },
+      {
+        kind: 'record',
+        source: new Uint8Array([0x02, 0x23, 0x21, 0x53, 0x49, 0x4c, 0x4b]),
+        duration: 2,
+      },
+    ],
+    media: { nt, pid: 1, uin: 10001 },
+    clientSequence: 5,
+    random: 7,
+    msgFlag: 123,
+  });
+
+  assert.equal(calls.length, 2);
+  assert.deepEqual(
+    calls.map((c) => [c.command, c.subCommand]),
+    [
+      [0x11c5, 100],
+      [0x126d, 100],
+    ],
+  );
+  for (const call of calls) {
+    const req = decode(NTV2_UPLOAD_REQ_TOP, call.body) as {
+      reqHead?: {
+        scene?: {
+          sceneType?: number;
+          c2c?: { accountType?: number; targetUid?: string; routingHead?: Uint8Array };
+        };
+      };
+    };
+    const scene = req.reqHead?.scene;
+    assert.equal(scene?.sceneType, 1);
+    assert.equal(scene?.c2c?.accountType, 2);
+    assert.equal(scene?.c2c?.targetUid, 'u_temp_peer');
+    assert.ok(scene?.c2c?.routingHead && scene.c2c.routingHead.length > 0);
+    const routing = decode(ROUTING_HEAD, scene.c2c.routingHead) as {
+      grpTmp?: { groupUin?: bigint; toUid?: string };
+    };
+    assert.deepEqual(routing, {
+      grpTmp: { groupUin: 654321n, toUid: 'u_temp_peer' },
+    });
+  }
+});
+
+test('普通好友私聊图片 NTV2 上传请求不携带 C2CUserInfo tag 3 routingHead', async () => {
+  const { nt, calls } = makeFastUploadNtMock();
+  await buildSendRequestWithMedia({
+    userUin: 20002,
+    userUid: 'u_friend',
+    elements: [{ kind: 'image', source: TINY_PNG }],
+    media: { nt, pid: 1, uin: 10001 },
+    clientSequence: 5,
+    random: 7,
+    msgFlag: 123,
+  });
+
+  assert.equal(calls.length, 1);
+  const req = decode(NTV2_UPLOAD_REQ_TOP, calls[0]!.body) as {
+    reqHead?: { scene?: { c2c?: { targetUid?: string; routingHead?: Uint8Array } } };
+  };
+  assert.equal(req.reqHead?.scene?.c2c?.targetUid, 'u_friend');
+  assert.equal(req.reqHead?.scene?.c2c?.routingHead, undefined);
+});
+
+test('群临时会话媒体上传缺少 tempGroupId 时在联网前直接报错', async () => {
+  const { nt, calls } = makeFastUploadNtMock();
+  await assert.rejects(
+    () =>
+      buildSendElemsWithMedia([{ kind: 'image', source: TINY_PNG }], {
+        nt,
+        pid: 1,
+        uin: 10001,
+        scene: 'group-temp',
+        userUid: 'u_temp_peer',
+      }),
+    /tempGroupId/,
+  );
+  assert.equal(calls.length, 0);
 });

@@ -53,6 +53,7 @@ import {
   POKE_EXTRA,
   QFACE_EXTRA,
   QSMALL_FACE_EXTRA,
+  ROUTING_HEAD,
 } from './send-schemas';
 
 /** 发送场景，用于选择路由及媒体上传参数。 */
@@ -592,8 +593,8 @@ export function isSendUploadElement(
 /**
  * 上传媒体元素需要的上下文（{@link buildSendElemsWithMedia} / `sendMessage`）。
  *
- * `scene` 决定走群还是私聊的 NTV2 场景 —— 群临时会话与私聊同形（`isGroup: false`
- * + 对方 uid），与 SnowLuma 的 `makeImageElem` 判定一致。
+ * `scene` 决定走群还是私聊的 NTV2 场景 —— 群临时会话与私聊共用 C2C 上传命令，
+ * 但需要额外带上 `tempGroupId` 拼出 `C2CUserInfo.routingHead`（tag 3）。
  */
 export interface MediaSendContext {
   nt: MediaNative;
@@ -607,6 +608,8 @@ export interface MediaSendContext {
   includeDefaultDress?: boolean;
   /** 群号（scene = group 时必填）。 */
   groupId?: number;
+  /** 群临时会话的来源群号（scene = group-temp 时必填，写入 C2CUserInfo tag 3）。 */
+  tempGroupId?: number;
   /** 对方 uid（私聊 / 群临时会话必填）。 */
   userUid?: string;
   /**
@@ -1305,7 +1308,7 @@ function assertMediaElement(element: SendMediaElement): void {
   }
 }
 
-/** 上传目标解析（群用群号；私聊/群临时会话用对方 uid）。 */
+/** 上传目标解析（群用群号；私聊用对方 uid；群临时会话额外附带 grpTmp RoutingHead）。 */
 function resolveMediaTarget(ctx: MediaSendContext): MediaUploadTarget {
   if (ctx.scene === 'group') {
     if (!Number.isSafeInteger(ctx.groupId) || (ctx.groupId ?? 0) <= 0) {
@@ -1313,11 +1316,24 @@ function resolveMediaTarget(ctx: MediaSendContext): MediaUploadTarget {
     }
     return { uin: ctx.uin, isGroup: true, groupId: ctx.groupId };
   }
-  if (!ctx.userUid?.trim()) {
+  const userUid = ctx.userUid?.trim() ?? '';
+  if (!userUid) {
     const scene = ctx.scene === 'c2c' ? '私聊' : '群临时会话';
     throw new Error(`${scene}媒体消息需要 ctx.userUid（NTV2 上传与路由都要求 uid）`);
   }
-  return { uin: ctx.uin, isGroup: false, userUid: ctx.userUid };
+  if (ctx.scene === 'group-temp') {
+    const groupUin = ctx.tempGroupId;
+    if (!Number.isSafeInteger(groupUin) || (groupUin ?? 0) <= 0) {
+      throw new Error('群临时会话媒体消息需要 ctx.tempGroupId（来源群号）');
+    }
+    return {
+      uin: ctx.uin,
+      isGroup: false,
+      userUid,
+      c2cRoutingHead: encode(ROUTING_HEAD, { grpTmp: { groupUin, toUid: userUid } }),
+    };
+  }
+  return { uin: ctx.uin, isGroup: false, userUid };
 }
 
 /**

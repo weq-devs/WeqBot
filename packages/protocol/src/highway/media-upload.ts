@@ -126,10 +126,12 @@ export const MAX_VIDEO_DOWNLOAD_BYTES = 256 * 1024 * 1024;
 export interface MediaUploadTarget {
   /** 自己账号的 uin —— highway 帧头要带。 */
   uin: string | number;
-  /** 群聊传群号；私聊传对方 uid（NTV2 与 PbSendMsg 路由都要求 uid）。 */
+  /** 群聊传群号；私聊 / 群临时会话传对方 uid（NTV2 与 PbSendMsg 路由都要求 uid）。 */
   isGroup: boolean;
   groupId?: number;
   userUid?: string;
+  /** 临时会话路由头（序列化后的 `RoutingHead` 字节，仅私聊侧的临时会话使用）。 */
+  c2cRoutingHead?: Uint8Array;
 }
 
 export interface MediaUploadOptions {
@@ -513,6 +515,7 @@ async function uploadImageAttempt(
     uin: target.uin,
     isGroup: target.isGroup,
     targetIdOrUid: resolveTargetId(target, '图片'),
+    ...(target.c2cRoutingHead ? { c2cRoutingHead: target.c2cRoutingHead } : {}),
     oidbCmd: target.isGroup ? IMAGE_OIDB_GROUP : IMAGE_OIDB_C2C,
     requestId: 1,
     businessType: MEDIA_BUSINESS_TYPE.image,
@@ -682,6 +685,7 @@ export async function uploadPttMsgInfo(
     uin: target.uin,
     isGroup: target.isGroup,
     targetIdOrUid: resolveTargetId(target, '语音'),
+    ...(target.c2cRoutingHead ? { c2cRoutingHead: target.c2cRoutingHead } : {}),
     oidbCmd: target.isGroup ? PTT_OIDB_GROUP : PTT_OIDB_C2C,
     // NapCat：群 1 / 私聊 4。照抄。
     requestId: target.isGroup ? 1 : 4,
@@ -835,6 +839,7 @@ export async function uploadVideoMsgInfo(
     uin: target.uin,
     isGroup: target.isGroup,
     targetIdOrUid: resolveTargetId(target, '视频'),
+    ...(target.c2cRoutingHead ? { c2cRoutingHead: target.c2cRoutingHead } : {}),
     oidbCmd: target.isGroup ? VIDEO_OIDB_GROUP : VIDEO_OIDB_C2C,
     requestId: 3,
     businessType: MEDIA_BUSINESS_TYPE.video,
