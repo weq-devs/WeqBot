@@ -1,5 +1,6 @@
 import { sendC2cFileMessage } from '../msg/send';
 import { FILE_EXTRA } from '../msg/schemas';
+import { OIDB_PRIVATE_FILE_EXT_INFO } from '../oidb/file-upload-schemas';
 import { invokeOidb, type OidbSpec } from '../oidb/invoke';
 import { encode, message } from '../protobuf';
 import type { OidbNative } from '../transport';
@@ -16,7 +17,7 @@ export interface ForwardFileSource {
   busId?: number;
 }
 
-export type ForwardFileTarget = { groupId: number } | { userUid: string };
+export type ForwardFileTarget = { groupId: number } | { userUid: string; tempGroupId?: number };
 
 export interface ForwardedFile {
   fileId: string;
@@ -80,6 +81,48 @@ const CopyPrivateToPrivate = privateForwardSpec<{
     { name: 'fileHash', tag: 60, type: 'string' },
   ]),
 );
+
+const CopyPrivateToGroupTemp: OidbSpec<
+  {
+    selfUid: string;
+    userUid: string;
+    fileId: string;
+    tempGroupId: number;
+  },
+  { fileId: string; fileHash?: string; busId?: number }
+> = {
+  command: 0xe37,
+  subCommand: 700,
+  reqSchema: message([
+    ...privateHead,
+    {
+      name: 'copy',
+      tag: 9,
+      type: message([
+        { name: 'selfUid', tag: 10, type: 'string' },
+        { name: 'userUid', tag: 20, type: 'string' },
+        { name: 'fileId', tag: 30, type: 'string' },
+      ]),
+    },
+    { name: 'extInfo', tag: 99999, type: OIDB_PRIVATE_FILE_EXT_INFO },
+  ]),
+  respSchema: CopyPrivateToPrivate.respSchema,
+  serialize: ({ selfUid, userUid, fileId, tempGroupId }) => ({
+    command: 700,
+    seq: 0,
+    businessId: 3,
+    clientType: 103,
+    mediaPlatform: 1,
+    copy: { selfUid, userUid, fileId },
+    extInfo: {
+      groupTemp: {
+        type: 1,
+        info: { groupCode: BigInt(tempGroupId) },
+      },
+    },
+  }),
+  deserialize: (body) => readCopy(body.copy),
+};
 
 const CopyPrivateToGroup = privateForwardSpec<{
   groupId: number;
@@ -214,11 +257,18 @@ export async function copyForwardFile(
           groupId: target.groupId,
           busId: 102,
         })
-      : await invokeOidb(nt, pid, CopyPrivateToPrivate, {
-          selfUid,
-          userUid: target.userUid,
-          fileId: source.fileId,
-        });
+      : target.tempGroupId !== undefined
+        ? await invokeOidb(nt, pid, CopyPrivateToGroupTemp, {
+            selfUid,
+            userUid: target.userUid,
+            fileId: source.fileId,
+            tempGroupId: target.tempGroupId,
+          })
+        : await invokeOidb(nt, pid, CopyPrivateToPrivate, {
+            selfUid,
+            userUid: target.userUid,
+            fileId: source.fileId,
+          });
   return {
     fileId: copied.fileId,
     fileName: source.fileName,
@@ -264,6 +314,7 @@ export async function publishForwardedFile(
   }
   const receipt = await sendC2cFileMessage(nt, pid, {
     userUid: target.userUid,
+    ...(target.tempGroupId !== undefined ? { tempGroupId: target.tempGroupId } : {}),
     fileExtra: encodePrivateForwardedFile(file),
   });
   return {

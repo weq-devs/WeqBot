@@ -87,6 +87,28 @@ export const OIDB_GROUP_SEND_FILE_REQ = message([
 
 // ───────────────────────── 私聊文件上传 — 0xE37_1700 ─────────────────────────
 
+/**
+ * 群临时会话扩展信息（0xE37_1700 / 0xE37_700 共用）。
+ *
+ * 核验（QQNT macOS 7.0.5 `c2c_file_upload_url_fetch_qq_op.cc` 0x16a3bac..0x16a3c20、
+ * `c2c_forward_to_c2c_op.cc` 0x16d1648..0x16d16b0）：
+ * `chatType == 100` 时在顶层写入 `tag 99999 (0x1869f) → tag 93000 (0x16b48)`，
+ * 内含 `type(1)=1` 与 `info(2){ groupCode(1), peerUin(2) }`（0xE37_700 仅写 groupCode）。
+ */
+export const OIDB_PRIVATE_FILE_GROUP_TEMP_INFO = message([
+  { name: 'groupCode', tag: 1, type: 'uint64' },
+  { name: 'peerUin', tag: 2, type: 'uint64' },
+]);
+
+export const OIDB_PRIVATE_FILE_GROUP_TEMP_EXT = message([
+  { name: 'type', tag: 1, type: 'uint32' },
+  { name: 'info', tag: 2, type: OIDB_PRIVATE_FILE_GROUP_TEMP_INFO },
+]);
+
+export const OIDB_PRIVATE_FILE_EXT_INFO = message([
+  { name: 'groupTemp', tag: 93000, type: OIDB_PRIVATE_FILE_GROUP_TEMP_EXT },
+]);
+
 export const OIDB_PRIVATE_FILE_UPLOAD_BODY = message([
   { name: 'senderUid', tag: 10, type: 'string' },
   { name: 'receiverUid', tag: 20, type: 'string' },
@@ -106,6 +128,7 @@ export const OIDB_PRIVATE_FILE_UPLOAD_REQ = message([
   { name: 'businessId', tag: 101, type: 'int32' },
   { name: 'clientType', tag: 102, type: 'int32' },
   { name: 'flagSupportMediaPlatform', tag: 200, type: 'int32' },
+  { name: 'extInfo', tag: 99999, type: OIDB_PRIVATE_FILE_EXT_INFO },
 ]);
 
 /** 上传节点 IPv4：`inIP`/`inPort` 是 highway PUT 真正要连的那个（LAN，同 DC）。 */

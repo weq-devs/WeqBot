@@ -42,10 +42,11 @@ import { sendPacket, type OidbNative, type TrpcNative } from '../transport';
 import { invokeTrpc, type TrpcSpec } from '../oidb/invoke';
 import { fetchForwardRaw, LONG_MSG_RESULT, LONG_MSG_SETTINGS, LONG_MSG_UID } from './get-forward';
 import { FILE_EXTRA } from './schemas';
+import type { SendGroupTempTarget } from './send';
 import {
   buildSendElems,
   buildSendElemsWithMedia,
-  isSendMediaElement,
+  isSendUploadElement,
   type SendDress,
   type SendElement,
   type SendFileElement,
@@ -131,14 +132,18 @@ export interface ForwardNode {
   innerForward?: ForwardNode[];
 }
 
-/** 发送目标：群聊 / 私聊二选一。 */
+/** 发送目标：群聊 / 私聊 / 群临时会话三选一。 */
 export interface SendForwardParams {
-  /** 群聊群号（与 userUin 二选一）。 */
+  /** 群聊群号（与 userUin / groupTemp 三选一）。 */
   groupId?: number;
-  /** 私聊目标 QQ 号（与 groupId 二选一）。 */
+  /** 私聊目标 QQ 号（与 groupId / groupTemp 三选一）。 */
   userUin?: number;
   /** 私聊目标 uid：仅当节点含图片 / 语音 / 视频（要走 NTV2）时才必需。 */
   userUid?: string;
+  /** 群临时会话目标（与 groupId / userUin 三选一）；内嵌媒体/文件自动透传群临时路由信息。 */
+  groupTemp?: SendGroupTempTarget;
+  /** 群临时会话对方 QQ 号（可选；仅在节点内含待上传本地文件时写入 0xE37_1700）。 */
+  peerUin?: number;
   /** 自己账号的 QQ 号（highway 帧头 + 节点缺省 fromUin）。 */
   selfUin: string | number;
   /** 自己账号的 uid（发送请求的 uid 槽位 + 私聊节点 toUid）。 */
@@ -201,7 +206,10 @@ function previewFromElements(elements: readonly SendElement[]): string {
       case 'record':
         return '[语音]';
       case 'video':
+      case 'bubbleVideo':
         return '[视频]';
+      case 'flashPhoto':
+        return '[闪照]';
       case 'file':
         return '[文件]';
       case 'forward':
@@ -387,6 +395,8 @@ async function buildC2cFileForwardContent(
   const uploaded = await sendPrivateFile(ctx.nt, ctx.pid, {
     userUid,
     selfUid: ctx.selfUid,
+    ...(ctx.tempGroupId !== undefined ? { tempGroupId: ctx.tempGroupId } : {}),
+    ...(ctx.peerUin !== undefined ? { peerUin: ctx.peerUin } : {}),
     filePath: forwardFilePath(element),
     selfUin: ctx.selfUin,
     send: false,
@@ -429,7 +439,11 @@ export interface ForwardEncodeContext {
   selfUid: string;
   scene: SendScene;
   groupId?: number;
+  /** 群临时会话来源群号（scene = group-temp 时透传给媒体 / 文件上传）。 */
+  tempGroupId?: number;
   userUid?: string;
+  /** 群临时会话对方 QQ 号（可选，内嵌本地文件上传时透传）。 */
+  peerUin?: number;
   log?: (message: string) => void;
 }
 
@@ -464,7 +478,7 @@ async function buildNodeElems(
 
   const elems: Record<string, unknown>[] = [];
   if (otherElements.length > 0) {
-    if (!otherElements.some(isSendMediaElement)) {
+    if (!otherElements.some(isSendUploadElement)) {
       elems.push(
         ...buildSendElems(otherElements, { scene: ctx.scene, ...(dress ? { dress } : {}) }),
       );
@@ -482,7 +496,9 @@ async function buildNodeElems(
           scene: ctx.scene,
           ...(dress ? { dress } : {}),
           ...(ctx.groupId !== undefined ? { groupId: ctx.groupId } : {}),
+          ...(ctx.tempGroupId !== undefined ? { tempGroupId: ctx.tempGroupId } : {}),
           ...(userUid ? { userUid } : {}),
+          ...(ctx.selfUid ? { selfUid: ctx.selfUid } : {}),
           ...(ctx.log ? { log: ctx.log } : {}),
         })),
       );
@@ -788,7 +804,8 @@ export async function uploadForward(
 /**
  * 发送合并转发内容，返回 resId + 每层的原始请求 / 响应字节。
  *
- * 群聊 / 私聊二选一（`groupId` / `userUin`）；私聊节点含媒体时必须给 `userUid`。
+ * 群聊 / 私聊 / 群临时会话三选一（`groupId` / `userUin` / `groupTemp`）；
+ * 私聊节点含媒体时必须给 `userUid`；群临时会话自动使用 `groupTemp.toUid` 与 `groupTemp.groupUin`。
  * 节点级装扮走 `ForwardNode.dress`。
  */
 export async function sendForward(
@@ -798,32 +815,53 @@ export async function sendForward(
 ): Promise<SendForwardResult> {
   const hasGroup = params.groupId !== undefined;
   const hasUser = params.userUin !== undefined;
-  if (hasGroup === hasUser) {
-    throw new Error('合并转发必须且只能指定一个目标：groupId 或 userUin');
+  const hasGroupTemp = params.groupTemp !== undefined;
+  const targetCount = Number(hasGroup) + Number(hasUser) + Number(hasGroupTemp);
+  if (targetCount !== 1) {
+    throw new Error('合并转发必须且只能指定一个目标：groupId、userUin 或 groupTemp');
   }
   if (hasGroup) {
     if (!Number.isSafeInteger(params.groupId) || (params.groupId as number) <= 0) {
       throw new Error(`groupId 非法: ${String(params.groupId)}`);
     }
-  } else if (!Number.isSafeInteger(params.userUin) || (params.userUin as number) <= 0) {
-    throw new Error(`userUin 非法: ${String(params.userUin)}`);
+  } else if (hasUser) {
+    if (!Number.isSafeInteger(params.userUin) || (params.userUin as number) <= 0) {
+      throw new Error(`userUin 非法: ${String(params.userUin)}`);
+    }
+  } else {
+    const temp = params.groupTemp!;
+    if (!Number.isSafeInteger(temp.groupUin) || temp.groupUin <= 0) {
+      throw new Error(`groupTemp.groupUin 非法: ${String(temp.groupUin)}`);
+    }
+    if (!temp.toUid.trim()) throw new Error('groupTemp.toUid 不能为空');
+  }
+  if (
+    params.peerUin !== undefined &&
+    (!Number.isSafeInteger(params.peerUin) || params.peerUin < 0)
+  ) {
+    throw new Error(`peerUin 非法: ${String(params.peerUin)}`);
   }
   // 只有私聊用得上自己的 uid（上传请求的 info.uid.uid 和节点里的 toUid）；
   // 群聊两处写的都是群号，所以这里不强制 —— 拿不到自己 uid 不该挡住发群。
-  if (!hasGroup && !params.selfUid.trim()) throw new Error('私聊合并转发需要 selfUid');
+  if (!hasGroup && !params.selfUid.trim()) {
+    throw new Error(hasGroupTemp ? '群临时会话合并转发需要 selfUid' : '私聊合并转发需要 selfUid');
+  }
   const selfUin = Number(params.selfUin);
   if (!Number.isSafeInteger(selfUin) || selfUin <= 0) {
     throw new Error(`selfUin 非法: ${String(params.selfUin)}`);
   }
 
+  const userUid = params.userUid ?? params.groupTemp?.toUid;
   const ctx: ForwardEncodeContext = {
     nt,
     pid,
     selfUin,
     selfUid: params.selfUid,
-    scene: hasGroup ? 'group' : 'c2c',
+    scene: hasGroup ? 'group' : hasGroupTemp ? 'group-temp' : 'c2c',
     ...(params.groupId !== undefined ? { groupId: params.groupId } : {}),
-    ...(params.userUid ? { userUid: params.userUid } : {}),
+    ...(params.groupTemp ? { tempGroupId: params.groupTemp.groupUin } : {}),
+    ...(userUid ? { userUid } : {}),
+    ...(params.peerUin !== undefined ? { peerUin: params.peerUin } : {}),
     ...(params.log ? { log: params.log } : {}),
   };
 

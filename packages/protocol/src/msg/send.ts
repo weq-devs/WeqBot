@@ -543,6 +543,14 @@ export interface SendC2cFileParams {
   userUin?: number;
   /** 对方 uid（**必填**：路由与 FileExtra 的 destUid 都要）。 */
   userUid: string;
+  /**
+   * 群临时会话来源群号（普通好友私聊不传）。
+   *
+   * 核验（QQNT macOS 7.0.5 `msg_codec_mgr.cc` `EncodeSendMsgReqRoutingHead` 0xf4e6a8..0xf4edec）：
+   * 群临时会话发文件仍走 `routingHead.trans0x211`，额外写入
+   * `c2cType(5)=2`、`serviceType(6)=0`、`groupCode(9)=tempGroupId`。
+   */
+  tempGroupId?: number;
   /** 已编码好的 `FileExtra` 字节。 */
   fileExtra: Uint8Array;
   random?: number;
@@ -559,6 +567,10 @@ export function buildSendC2cFileRequest(params: SendC2cFileParams): SendRequestB
   const userUid = params.userUid?.trim();
   if (!userUid) throw new Error('私聊文件需要 userUid');
   if (params.fileExtra.length === 0) throw new Error('私聊文件需要非空的 fileExtra');
+  const tempGroupId = params.tempGroupId;
+  if (tempGroupId !== undefined && (!Number.isSafeInteger(tempGroupId) || tempGroupId <= 0)) {
+    throw new Error(`群临时会话文件需要合法的 tempGroupId，收到 ${String(tempGroupId)}`);
+  }
   const random = params.random !== undefined ? params.random : defaultRandom();
   if (!Number.isSafeInteger(random) || random < 0) {
     throw new Error(`random 非法: ${String(params.random)}`);
@@ -569,9 +581,20 @@ export function buildSendC2cFileRequest(params: SendC2cFileParams): SendRequestB
     throw new Error(`clientSequence 非法: ${String(params.clientSequence)}`);
   }
 
+  const isGroupTemp = tempGroupId !== undefined;
+  const trans0x211: Record<string, unknown> = isGroupTemp
+    ? {
+        ccCmd: 4,
+        c2cType: 2,
+        serviceType: 0,
+        uid: userUid,
+        groupCode: BigInt(tempGroupId),
+      }
+    : { ccCmd: 4, uid: userUid };
+
   const request: Record<string, unknown> = {
-    routingHead: { trans0x211: { ccCmd: 4, uid: userUid } },
-    contentHead: { type: 1, subType: 0 },
+    routingHead: { trans0x211 },
+    contentHead: isGroupTemp ? { type: 1, subType: 0, c2cCmd: 0 } : { type: 1, subType: 0 },
     messageBody: { msgContent: params.fileExtra },
     clientSequence,
     random,
@@ -581,12 +604,12 @@ export function buildSendC2cFileRequest(params: SendC2cFileParams): SendRequestB
   };
 
   return {
-    scene: 'c2c',
+    scene: isGroupTemp ? 'group-temp' : 'c2c',
     random,
     clientSequence,
     elems: [],
     request,
-    bytes: encode(SEND_MESSAGE_REQUEST, request),
+    bytes: encode(isGroupTemp ? SEND_MESSAGE_REQUEST_TEMP : SEND_MESSAGE_REQUEST, request),
   };
 }
 
@@ -609,7 +632,7 @@ export async function sendC2cFileMessage(
 
   return {
     ok,
-    scene: 'c2c',
+    scene: built.scene,
     cmd: SEND_MSG_CMD,
     result: response.result,
     errMsg: response.errMsg || (responseBytes.length === 0 ? '服务端未返回响应体' : ''),

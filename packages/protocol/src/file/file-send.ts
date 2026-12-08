@@ -305,6 +305,10 @@ interface PrivateFileUploadParams {
   fileSha1: Uint8Array;
   fileMd5: Uint8Array;
   md510MCheckSum: Uint8Array;
+  /** 群临时会话来源群号；写入 `extInfo(99999).groupTemp(93000)`。 */
+  tempGroupId?: number;
+  /** 群临时会话对方 QQ 号；写入 `groupTemp.info.peerUin(2)`。 */
+  peerUin?: number;
 }
 
 const UploadPrivateFile = {
@@ -329,6 +333,19 @@ const UploadPrivateFile = {
     businessId: 3,
     clientType: 1,
     flagSupportMediaPlatform: 1,
+    ...(p.tempGroupId !== undefined
+      ? {
+          extInfo: {
+            groupTemp: {
+              type: 1,
+              info: {
+                groupCode: BigInt(p.tempGroupId),
+                ...(p.peerUin !== undefined && p.peerUin > 0 ? { peerUin: BigInt(p.peerUin) } : {}),
+              },
+            },
+          },
+        }
+      : {}),
   }),
   deserialize: (body: Record<string, unknown>): PrivateFileUploadResp => {
     const upload = body.upload as PrivateFileUploadResp | undefined;
@@ -382,6 +399,17 @@ export interface PrivateFileSendParams {
   userUid: string;
   /** 自己账号的 uid（finalize 与 FileExtra.field6 都要）。 */
   selfUid: string;
+  /**
+   * 群临时会话来源群号（普通好友私聊不传）。
+   *
+   * 传入时：
+   *   1. `0xE37_1700` 顶层写入 `extInfo(99999).groupTemp(93000)`；
+   *   2. `PbSendMsg` 的 `routingHead.trans0x211` 写入 `c2cType(5)=2`、`serviceType(6)=0`、
+   *      `groupCode(9)=tempGroupId`。
+   */
+  tempGroupId?: number;
+  /** 群临时会话对方 QQ 号（可选；传入时写入 `0xE37_1700` 的 `groupTemp.info.peerUin(2)`）。 */
+  peerUin?: number;
   /** 本机文件路径。 */
   filePath: string;
   /** 收端显示的文件名；缺省取路径 basename。 */
@@ -396,6 +424,9 @@ export interface PrivateFileSendParams {
   onUploaded?: () => void;
   log?: (message: string) => void;
 }
+
+/** {@link PrivateFileSendParams} 的别名，便于按发送动作命名导入。 */
+export type SendPrivateFileParams = PrivateFileSendParams;
 
 export interface PrivateFileSendResult {
   fileId: string;
@@ -427,6 +458,14 @@ export async function sendPrivateFile(
   const selfUid = params.selfUid?.trim();
   if (!userUid) throw new Error('私聊文件需要 userUid');
   if (!selfUid) throw new Error('私聊文件需要 selfUid');
+  const tempGroupId = params.tempGroupId;
+  if (tempGroupId !== undefined && (!Number.isSafeInteger(tempGroupId) || tempGroupId <= 0)) {
+    throw new Error(`群临时会话文件需要合法的 tempGroupId，收到 ${String(tempGroupId)}`);
+  }
+  const peerUin = params.peerUin;
+  if (peerUin !== undefined && (!Number.isSafeInteger(peerUin) || peerUin < 0)) {
+    throw new Error(`私聊文件 peerUin 非法，收到 ${String(peerUin)}`);
+  }
   const senderUin = toInt(params.selfUin);
   if (senderUin <= 0) throw new Error('私聊文件需要合法的 selfUin');
 
@@ -448,6 +487,8 @@ export async function sendPrivateFile(
     fileSha1: hashes.sha1,
     fileMd5: hashes.md5,
     md510MCheckSum: hashes.headMd5,
+    ...(tempGroupId !== undefined ? { tempGroupId } : {}),
+    ...(peerUin !== undefined && peerUin > 0 ? { peerUin } : {}),
   });
   ensureRetCodeZero('私聊文件上传申请', upload.retCode, upload.retMsg);
   params.beforeSend?.();
@@ -586,6 +627,7 @@ export async function sendPrivateFile(
   params.beforeSend?.();
   const receipt = await sendC2cFileMessage(nt, pid, {
     userUid,
+    ...(tempGroupId !== undefined ? { tempGroupId } : {}),
     fileExtra: encode(FILE_EXTRA, fileExtra),
   });
 

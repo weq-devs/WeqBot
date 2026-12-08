@@ -3,7 +3,7 @@
 
 import type { MediaIndexNode } from '../media-schemas';
 import { NTV2_RICH_MEDIA_REQ, NTV2_RICH_MEDIA_RESP } from '../media-schemas';
-import { buildNtv2DownloadReq, parseNtv2DownloadUrl } from '../ntv2';
+import { buildNtv2C2cUserInfo, buildNtv2DownloadReq, parseNtv2DownloadUrl } from '../ntv2';
 import { invokeOidb, type OidbSpec } from '../invoke';
 import type { OidbNative } from '../../transport';
 
@@ -46,6 +46,12 @@ export namespace GetPrivatePttUrl {
   export interface Params {
     selfUid: string;
     node: MediaIndexNode;
+    /** 群临时会话来源群号；传入时自动在 `C2CUserInfo` tag 3 写入 `grpTmp` 路由头。 */
+    tempGroupId?: number;
+    /** 群临时会话对端 uid（写入 `grpTmp.toUid`）；缺省回退 `selfUid`。 */
+    peerUid?: string;
+    /** 可选：调用方预先编码好的 `RoutingHead` 字节（非空时优先于 `tempGroupId`）。 */
+    c2cRoutingHead?: Uint8Array;
   }
 
   export const serialize = (p: Params): Record<string, unknown> =>
@@ -55,7 +61,12 @@ export namespace GetPrivatePttUrl {
         requestType: 1,
         businessType: 3,
         sceneType: 1,
-        c2c: { accountType: 2, targetUid: p.selfUid },
+        c2c: buildNtv2C2cUserInfo({
+          targetUid: p.selfUid,
+          ...(p.tempGroupId !== undefined ? { tempGroupId: p.tempGroupId } : {}),
+          ...(p.peerUid !== undefined ? { peerUid: p.peerUid } : {}),
+          ...(p.c2cRoutingHead ? { c2cRoutingHead: p.c2cRoutingHead } : {}),
+        }),
       },
       p.node,
     );

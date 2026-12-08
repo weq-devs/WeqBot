@@ -63,7 +63,15 @@ export const ROUTING_TRANS_0X211: ProtoMessage = message([
     3,
     message([f('destination', 1, DATALINE_TERMINAL), f('source', 3, DATALINE_TERMINAL)]),
   ),
+  /** 临时会话签名（群临时会话为空，普通好友私聊不带）。 */
+  f('sig', 4, 'bytes'),
+  /** 临时会话 c2cType（群临时会话为 2；普通私聊不带）。 */
+  f('c2cType', 5, 'uint32'),
+  /** 临时会话 serviceType（群临时会话显式写 0；普通私聊为 undefined 不写）。 */
+  f('serviceType', 6, 'uint32', { force: true }),
   f('uid', 8, 'string'),
+  /** 群临时会话发文件专用：来源群号（QQNT `EncodeSendMsgReqRoutingHead` 0xf4edbc）。 */
+  f('groupCode', 9, 'uint64'),
 ]);
 
 export const ROUTING_HEAD: ProtoMessage = message([

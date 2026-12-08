@@ -30,6 +30,7 @@ export type {
   SendFlashPhotoPic,
   SendRecordElement,
   SendVideoElement,
+  SendBubbleVideoElement,
   SendElement,
   SendTextElement,
   SendAtElement,
@@ -49,12 +50,14 @@ export type {
 } from './send-elements';
 
 export {
+  buildSendC2cFileRequest,
   buildSendRequest,
   buildSendRequestBytes,
   buildSendRequestWithMedia,
   isSendOk,
   nextClientSequence,
   parseSendResponse,
+  sendC2cFileMessage,
   sendC2cMessage,
   sendGroupMessage,
   sendGroupTempMessage,
@@ -63,6 +66,7 @@ export {
   SendMsg,
 } from './send';
 export type {
+  SendC2cFileParams,
   SendGroupTempTarget,
   SendMessageParams,
   SendMessageReceipt,

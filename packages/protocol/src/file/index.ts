@@ -11,6 +11,7 @@ export {
   type GroupFileSendResult,
   type PrivateFileSendParams,
   type PrivateFileSendResult,
+  type SendPrivateFileParams,
 } from './file-send';
 
 export {
@@ -18,6 +19,7 @@ export {
   publishForwardedFile,
   type ForwardedFile,
   type ForwardFileSource,
+  type ForwardFileTarget,
 } from './file-forward';
 
 export {
@@ -36,6 +38,9 @@ export {
   OIDB_GROUP_SEND_FILE_REQ,
   OIDB_OFFLINE_FILE_FINALIZE_REQ,
   OIDB_OFFLINE_FILE_FINALIZE_RESP,
+  OIDB_PRIVATE_FILE_EXT_INFO,
+  OIDB_PRIVATE_FILE_GROUP_TEMP_EXT,
+  OIDB_PRIVATE_FILE_GROUP_TEMP_INFO,
   OIDB_PRIVATE_FILE_UPLOAD_REQ,
   OIDB_PRIVATE_FILE_UPLOAD_RESP,
 } from '../oidb/file-upload-schemas';
