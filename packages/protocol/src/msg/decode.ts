@@ -45,6 +45,8 @@ export interface DecodedDress {
   /** 个性字体原始字段，保留类型和字号特效标识。 */
   fontId1Raw?: number;
   fontId2Raw?: number;
+  /** 字号原始值（generalFlags tag 19.34）。 */
+  fontSizeRaw?: number;
   /** 挂件 itemId，无则为 0（generalFlags tag 17）。 */
   widget: number;
 }
@@ -575,18 +577,21 @@ function liftElem(
   dress: DecodedDress | null,
 ): Record<string, unknown> | undefined {
   const gf = elem.generalFlags as
-    | { widgetId?: number; font?: { fontId1?: number; fontId2?: number } }
+    | { widgetId?: number; font?: { fontId1?: number; fontId2?: number; flag34?: number } }
     | undefined;
   if (gf) {
     if (dress) {
       dress.widget = gf.widgetId ?? dress.widget;
       const font1 = gf.font?.fontId1 ?? 0;
       const font2 = gf.font?.fontId2 ?? 0;
+      const fontSize = gf.font?.flag34 ?? 0;
       dress.font = font1 !== 0 ? font1 : decodeFallbackFontId(font2);
       if (font1) dress.fontId1Raw = font1;
       else delete dress.fontId1Raw;
       if (font2) dress.fontId2Raw = font2;
       else delete dress.fontId2Raw;
+      if (fontSize) dress.fontSizeRaw = fontSize;
+      else delete dress.fontSizeRaw;
     }
     return undefined;
   }

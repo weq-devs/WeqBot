@@ -20,18 +20,23 @@ test('PbSendMsg 私聊纯文本按 QQ 编码 UID 路由、零值与装扮元素'
 
   const requestHead = '0a0a0a081206755f746573741206080110001800';
   const remainingFields =
-    'c80100f00100f80100900200c80200980302a00308b00300b80300c00300b80402c00400' +
+    'c80200980302a00308b00300b80300c00300b80402c00400' +
     'ca040a0800100018002000380080060012044a02080012060a040a026869200528073202087b';
 
-  // 两份抓包的装扮只差 37.19.15。保留显式零值，并核对两个请求构造入口。
-  for (const { dress, bodyStart } of [
+  // 核对字号字段 37.19.15 和 37.19.34、显式零值以及两个请求构造入口。
+  for (const { dress, bodyStart, sizeField = '900200' } of [
     { dress: undefined, bodyStart: '1a580a561246aa024308008001008801009a013878808004' },
     {
       dress: { fontId2Raw: 0x01010000 },
       bodyStart: '1a590a571247aa024408008001008801009a01397880808408',
     },
+    {
+      dress: { fontId2Raw: 0x00020acd, fontSizeRaw: 2000 },
+      bodyStart: '1a590a571247aa024408008001008801009a013978cd9508',
+      sizeField: '9002d00f',
+    },
   ]) {
-    const expected = requestHead + bodyStart + remainingFields;
+    const expected = `${requestHead}${bodyStart}c80100f00100f80100${sizeField}${remainingFields}`;
     const input = { ...params, dress };
     assert.equal(Buffer.from(buildSendRequest(input).bytes).toString('hex'), expected);
     const { bytes } = await buildSendRequestWithMedia(input);

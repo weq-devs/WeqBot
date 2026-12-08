@@ -337,6 +337,8 @@ export interface SendDress {
    * 路会把这个标志位丢掉，所以透传必须走本字段。
    */
   fontId2Raw?: number;
+  /** 字号原始值（tag 34），2000 表示特大字。 */
+  fontSizeRaw?: number;
 }
 
 /** 图片：上传后拼成 `commonElem(serviceType=48, businessType=20)`。 */
@@ -1151,17 +1153,18 @@ export function buildDressElems(
   const fontId2 = normalizeDressId(dress?.fontId2, 'fontId2');
   const fontId1Raw = normalizeDressId(dress?.fontId1Raw, 'fontId1Raw');
   const fontId2Raw = normalizeDressId(dress?.fontId2Raw, 'fontId2Raw');
+  const fontSizeRaw = normalizeDressId(dress?.fontSizeRaw, 'fontSizeRaw');
   // 字体槽位：`*Raw` 是「原样写」通道，优先；没给才用「真实 itemId」的便利字段做换算。
   // 保留历史实验参数编码；当前字体通过 fontId2Raw 原样写入。
   const font1 = fontId1Raw > 0 ? fontId1Raw : fontId;
   const font2 = fontId2Raw > 0 ? fontId2Raw : fontId2 > 0 ? swapFontId16(fontId2) : 0;
-  if (includeDefaultDress || widgetId > 0 || font1 > 0 || font2 > 0) {
+  if (includeDefaultDress || widgetId > 0 || font1 > 0 || font2 > 0 || fontSizeRaw > 0) {
     const generalFlags: Record<string, unknown> = {
       bubbleDiyTextId: 0,
       widgetId,
     };
     if (includeDefaultDress || widgetId > 0) generalFlags.flag16 = 0;
-    generalFlags.font = buildFontBlock(font1, font2, includeDefaultDress);
+    generalFlags.font = buildFontBlock(font1, font2, fontSizeRaw, includeDefaultDress);
     out.push({ generalFlags });
   }
 
@@ -1192,13 +1195,14 @@ const NO_FONT_FLAG = 0x10000;
 function buildFontBlock(
   font1: number,
   font2: number,
+  fontSizeRaw: number,
   includeDefaultDress: boolean,
 ): Record<string, unknown> {
-  const hasFont = font1 > 0 || font2 > 0;
+  const hasFont = font1 > 0 || font2 > 0 || fontSizeRaw > 0;
   const font: Record<string, unknown> = {};
   if (font1 > 0) font.fontId1 = font1;
   font.fontId2 = font2 > 0 ? font2 : NO_FONT_FLAG;
-  Object.assign(font, { flag25: 0, flag30: 0, flag31: 0, flag34: 0 });
+  Object.assign(font, { flag25: 0, flag30: 0, flag31: 0, flag34: fontSizeRaw });
   if (!includeDefaultDress && !hasFont) {
     font.nested73 = { flag2: 0 };
     font.flag96 = 0;
