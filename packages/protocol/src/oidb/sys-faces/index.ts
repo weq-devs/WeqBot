@@ -79,6 +79,7 @@ export interface SysFaceEntry {
   aniStickerPackId: number | null;
   aniStickerId: number | null;
   url: string | null;
+  advUrl: string | null;
   emojiNameAlias: string[];
   aniStickerWidth: number | null;
   aniStickerHeight: number | null;
@@ -103,6 +104,7 @@ function emojiToEntry(raw: Record<string, unknown>): SysFaceEntry | null {
     aniStickerPackId: raw.aniStickerPackId === undefined ? null : toInt(raw.aniStickerPackId),
     aniStickerId: raw.aniStickerId === undefined ? null : toInt(raw.aniStickerId),
     url: typeof url.baseUrl === 'string' ? url.baseUrl : null,
+    advUrl: typeof url.advUrl === 'string' ? url.advUrl : null,
     emojiNameAlias: ((raw.emojiNameAlias as string[] | undefined) ?? []).filter(
       (alias): alias is string => typeof alias === 'string',
     ),
