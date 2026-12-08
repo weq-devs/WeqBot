@@ -22,15 +22,20 @@ function groupMessage(overrides: {
   bubble?: number;
   widget?: number;
   font?: number;
+  fontId2Raw?: number;
   msgId?: number;
 }): Record<string, unknown> {
   const elems: Record<string, unknown>[] = [textElem(overrides.text)];
   if (overrides.bubble !== undefined) elems.push({ bubble: { id: overrides.bubble } });
-  if (overrides.widget !== undefined || overrides.font !== undefined) {
+  if (
+    overrides.widget !== undefined ||
+    overrides.font !== undefined ||
+    overrides.fontId2Raw !== undefined
+  ) {
     elems.push({
       generalFlags: {
         ...(overrides.widget !== undefined ? { widgetId: overrides.widget } : {}),
-        ...(overrides.font !== undefined ? { font: { fontId1: overrides.font } } : {}),
+        font: { fontId1: overrides.font, fontId2: overrides.fontId2Raw },
       },
     });
   }
@@ -75,8 +80,17 @@ test('MsgPush 解出群消息、文本与装扮', () => {
   assert.equal(event.message.session.name, '测试群');
   assert.equal(event.message.sender.uin, 10001);
   assert.equal(event.message.sender.name, '群名片');
-  assert.deepEqual(event.message.dress, { bubble: 123, font: 54981, widget: 7 });
+  assert.deepEqual(event.message.dress, { bubble: 123, font: 54981, widget: 7, fontId1Raw: 54981 });
   assert.deepEqual(event.message.elements, [{ kind: 'text', textContent: '你好' }]);
+});
+
+test('MsgPush 保留默认字体的大小字标志', () => {
+  const [event] = decodePushBody(
+    envelope([groupMessage({ text: '你好', fontId2Raw: 0x01010000 })]),
+  );
+  assert.ok(event && event.kind === 'message');
+  assert.equal(event.message.dress.font, 0);
+  assert.equal(event.message.dress.fontId2Raw, 0x01010000);
 });
 
 test('一帧里多条 message 全部保留（tag 1 repeated）', () => {

@@ -42,6 +42,9 @@ export interface DecodedDress {
   bubble: number;
   /** 字体 itemId：优先 font1（generalFlags tag 19.56），回退 font2 字节交换转换（tag 19.15）。 */
   font: number;
+  /** 个性字体原始字段，保留类型和字号特效标识。 */
+  fontId1Raw?: number;
+  fontId2Raw?: number;
   /** 挂件 itemId，无则为 0（generalFlags tag 17）。 */
   widget: number;
 }
@@ -580,6 +583,10 @@ function liftElem(
       const font1 = gf.font?.fontId1 ?? 0;
       const font2 = gf.font?.fontId2 ?? 0;
       dress.font = font1 !== 0 ? font1 : decodeFallbackFontId(font2);
+      if (font1) dress.fontId1Raw = font1;
+      else delete dress.fontId1Raw;
+      if (font2) dress.fontId2Raw = font2;
+      else delete dress.fontId2Raw;
     }
     return undefined;
   }
