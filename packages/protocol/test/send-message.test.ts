@@ -8,20 +8,35 @@ import { buildSendElemsWithMedia } from '../src/msg/send-elements';
 import { ROUTING_HEAD, SEND_MESSAGE_REQUEST } from '../src/msg/send-schemas';
 import { decode, encode } from '../src/protobuf';
 
-test('PbSendMsg private text uses UID routing and encodes the zero ContentHead fields', async () => {
-  const { bytes } = await buildSendRequestWithMedia({
+test('PbSendMsg 私聊纯文本按 QQ 编码 UID 路由、零值与装扮元素', async () => {
+  const params = {
     userUin: 123,
     userUid: 'u_test',
-    elements: [{ kind: 'text', textContent: 'hi' }],
+    elements: [{ kind: 'text' as const, textContent: 'hi' }],
     clientSequence: 5,
     random: 7,
     msgFlag: 123,
-  });
+  };
 
-  assert.equal(
-    Buffer.from(bytes).toString('hex'),
-    '0a0a0a081206755f7465737412060801100018001a0a0a0812060a040a026869200528073202087b',
-  );
+  const requestHead = '0a0a0a081206755f746573741206080110001800';
+  const remainingFields =
+    'c80100f00100f80100900200c80200980302a00308b00300b80300c00300b80402c00400' +
+    'ca040a0800100018002000380080060012044a02080012060a040a026869200528073202087b';
+
+  // 两份抓包的装扮只差 37.19.15。保留显式零值，并核对两个请求构造入口。
+  for (const { dress, bodyStart } of [
+    { dress: undefined, bodyStart: '1a580a561246aa024308008001008801009a013878808004' },
+    {
+      dress: { fontId2Raw: 0x01010000 },
+      bodyStart: '1a590a571247aa024408008001008801009a01397880808408',
+    },
+  ]) {
+    const expected = requestHead + bodyStart + remainingFields;
+    const input = { ...params, dress };
+    assert.equal(Buffer.from(buildSendRequest(input).bytes).toString('hex'), expected);
+    const { bytes } = await buildSendRequestWithMedia(input);
+    assert.equal(Buffer.from(bytes).toString('hex'), expected);
+  }
 });
 
 test('经典表情 0 显式写入发送包，并在回读时保留 ID', () => {

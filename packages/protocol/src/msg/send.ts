@@ -5,6 +5,7 @@
  *   群聊       routingHead.grp.groupCode          + contentHead { type:1, subType:0, c2cCmd:0 }
  *   私聊文本（有 UID）routingHead.c2c.uid         + contentHead { type:1, subType:0, c2cCmd:0 }
  *                                                 + syncCookie.msgFlag（field 6）
+ *                                                 + 前置装扮元素（fields 37 / 9）
  *   其余私聊   routingHead.c2c.{uin,uid?}          + contentHead { type:1, c2cCmd:11 }
  *                                                 + ctrl.msgFlag（field 12）
  *   群临时会话 routingHead.grpTmp{groupUin,toUid} + contentHead { type:1, subType:0, c2cCmd:0 }
@@ -195,6 +196,8 @@ interface RoutingPlan {
   requestSchema: ProtoMessage;
   /** 时间戳的位置，null 表示省略。 */
   timestampField: 'ctrl' | 'syncCookie' | null;
+  /** 正文前显式写入默认装扮字段。 */
+  includeDefaultDress?: boolean;
   msgContent?: Uint8Array;
 }
 
@@ -264,6 +267,7 @@ function resolveRouting(params: SendMessageParams): RoutingPlan {
       contentHead: { type: 1, subType: 0, c2cCmd: 0 },
       requestSchema: SEND_MESSAGE_REQUEST_TEMP,
       timestampField: null,
+      includeDefaultDress: true,
     };
   }
 
@@ -278,6 +282,7 @@ function resolveRouting(params: SendMessageParams): RoutingPlan {
         contentHead: { type: 1, subType: 0, c2cCmd: 0 },
         requestSchema: SEND_MESSAGE_REQUEST_TEMP,
         timestampField: 'syncCookie',
+        includeDefaultDress: true,
       };
     }
     return {
@@ -402,7 +407,7 @@ export function buildSendRequest(params: SendMessageParams): SendRequestBuild {
       : buildSendElems(params.elements, {
           scene,
           ...(params.dress ? { dress: params.dress } : {}),
-          includeDefaultDress: plan.scene === 'group',
+          includeDefaultDress: plan.includeDefaultDress,
         }),
   );
 }
@@ -431,7 +436,7 @@ export async function buildSendRequestWithMedia(
       buildSendElems(params.elements, {
         scene,
         ...(params.dress ? { dress: params.dress } : {}),
-        includeDefaultDress: plan.scene === 'group',
+        includeDefaultDress: plan.includeDefaultDress,
       }),
     );
   }
