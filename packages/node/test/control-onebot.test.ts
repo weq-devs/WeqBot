@@ -420,19 +420,27 @@ test('OneBot MCP 只列出已注册且获准的能力，纯文本不解析 CQ �
       ...fakeBot(undefined),
       onebot: {
         port: undefined,
-        actions: () => ['get_group_info', 'send_msg', 'bot_exit'],
+        actions: () => ['get_group_info', 'send_msg', 'send_qzone_msg', '_send_group_notice', 'bot_exit'],
         skipped: () => [],
         networks: () => [],
         observeMessage: async () => false,
         start: async () => {},
         stop: async () => {},
         describe: () =>
-          ['get_group_info', 'send_msg', 'bot_exit'].map((name) => ({
+          ['get_group_info', 'send_msg', 'send_qzone_msg', '_send_group_notice', 'bot_exit'].map((name) => ({
             name,
             summary: name,
             group: 'fixture',
             description: name,
-            inputSchema: { type: 'object', properties: {} },
+            inputSchema: {
+              type: 'object',
+              properties:
+                name === 'send_qzone_msg'
+                  ? { content: { type: 'string' }, images: { type: 'array' } }
+                  : name === '_send_group_notice'
+                    ? { content: { type: 'string' }, image: { type: 'string' } }
+                    : {},
+            },
           })),
         call: async (name: string, args: unknown) => {
           calls.push({ name, args });
@@ -513,4 +521,26 @@ test('OneBot MCP 只列出已注册且获准的能力，纯文本不解析 CQ �
   assert.deepEqual(calls, [
     { name: 'send_msg', args: { group_id: 1, message: '[CQ:image]', auto_escape: true } },
   ]);
+  const all = await call(host, 'onebot.mcpList', { allowWrites: true, offset: 0, limit: 200 });
+  assert.equal(all.ok, true);
+  assert.equal(
+    (
+      await call(host, 'onebot.mcpCall', {
+        name: 'send_qzone_msg',
+        allowWrites: true,
+        arguments: { content: '图文说说', images: ['/tmp/a.png'] },
+      })
+    ).ok,
+    true,
+  );
+  assert.equal(
+    (
+      await call(host, 'onebot.mcpCall', {
+        name: '_send_group_notice',
+        allowWrites: true,
+        arguments: { group_id: 1, content: '群公告', image: '/tmp/b.png' },
+      })
+    ).ok,
+    true,
+  );
 });
