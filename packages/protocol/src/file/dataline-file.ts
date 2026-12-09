@@ -13,6 +13,7 @@ import { buildDatalineBlock, parseDatalineBlockAck } from './dataline-block';
 
 export const DATALINE_UPLOAD_CMD = 'OfflineFilleHandleSvr.pb_ftn_CMD_REQ_APPLY_UPLOAD_V3-1700';
 export const DATALINE_UPLOAD_ATTEMPTS = 3;
+const MAX_OFFSET_ROLLBACKS_WITHOUT_PROGRESS = 8;
 export const DATALINE_UPLOAD_REQUEST = message([
   { name: 'command', tag: 1, type: 'uint32' },
   { name: 'seq', tag: 2, type: 'uint32' },
@@ -212,6 +213,8 @@ export async function sendDatalineFile(
     const source = await FileChunkSource.open(filePath, hashes.fileSize);
     try {
       let offset = 0;
+      let maxConfirmedOffset = 0;
+      let rollbacksWithoutProgress = 0;
       while (offset < hashes.fileSize) {
         params.beforeSend?.();
         const data = await source.read(
@@ -230,16 +233,39 @@ export async function sendDatalineFile(
         target.searchParams.set('bmd5', built.blockMd5);
         params.beforeSend?.();
         const ack = await postBlock(target, built.packet, params.beforeSend);
-        uploadedBytes += data.length;
         params.beforeSend?.();
         if (ack.complete) {
+          uploadedBytes = hashes.fileSize;
           params.onProgress?.(hashes.fileSize, hashes.fileSize);
           break;
         }
-        if (ack.nextOffset <= BigInt(offset) || ack.nextOffset > BigInt(hashes.fileSize))
-          throw new Error('设备文件上传确认偏移无效，未继续发送');
-        offset = Number(ack.nextOffset);
-        params.onProgress?.(offset, hashes.fileSize);
+        if (ack.nextOffset < 0n || ack.nextOffset >= BigInt(hashes.fileSize)) {
+          throw new Error(
+            `设备文件上传确认偏移无效，未继续发送（offset=${offset}, nextOffset=${ack.nextOffset}, fileSize=${hashes.fileSize}, flag=${ack.flag}, raw=${ack.rawHex}）`,
+          );
+        }
+        const nextOffset = Number(ack.nextOffset);
+        if (nextOffset <= offset) {
+          rollbacksWithoutProgress++;
+          if (rollbacksWithoutProgress > MAX_OFFSET_ROLLBACKS_WITHOUT_PROGRESS) {
+            throw new Error(
+              `设备文件上传多次回退偏移且未推进，未继续发送（offset=${offset}, nextOffset=${nextOffset}, maxConfirmed=${maxConfirmedOffset}, fileSize=${hashes.fileSize}）`,
+            );
+          }
+          params.log?.(
+            `设备文件上传回退续传：${offset} -> ${nextOffset}/${hashes.fileSize}（第 ${rollbacksWithoutProgress} 次）`,
+          );
+          offset = nextOffset;
+          await delay(150);
+          continue;
+        }
+        if (nextOffset > maxConfirmedOffset) {
+          maxConfirmedOffset = nextOffset;
+          rollbacksWithoutProgress = 0;
+        }
+        uploadedBytes = maxConfirmedOffset;
+        offset = nextOffset;
+        params.onProgress?.(maxConfirmedOffset, hashes.fileSize);
         params.log?.(`设备文件上传确认：${offset}/${hashes.fileSize}`);
       }
     } finally {

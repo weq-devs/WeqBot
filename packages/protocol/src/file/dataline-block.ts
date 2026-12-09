@@ -60,7 +60,9 @@ export function buildDatalineBlock(params: {
 
 export function parseDatalineBlockAck(bytes: Uint8Array): {
   complete: boolean;
+  flag: number;
   nextOffset: bigint;
+  rawHex: string;
 } {
   const packet = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (packet.length < 16 || packet.readUInt32BE(0) !== DATALINE_FTN_MAGIC)
@@ -69,8 +71,11 @@ export function parseDatalineBlockAck(bytes: Uint8Array): {
   if (result !== 0) throw new Error(`设备文件上传被拒绝：code=${result}`);
   const bodyLength = packet.readUInt32BE(12);
   if (bodyLength < 9 || bodyLength > packet.length - 16) throw new Error('设备文件上传响应不完整');
+  const flag = packet[16]!;
   return {
-    complete: packet[16] === 1,
+    complete: flag === 1,
+    flag,
     nextOffset: BigInt(packet.readUInt32BE(17)) | (BigInt(packet.readUInt32BE(21)) << 32n),
+    rawHex: packet.subarray(0, Math.min(packet.length, 64)).toString('hex'),
   };
 }
