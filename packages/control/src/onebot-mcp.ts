@@ -141,6 +141,8 @@ const writeActions = new Set([
   'set_friend_add_request',
   'set_group_add_request',
   'delete_group_file',
+  'upload_group_file',
+  'upload_private_file',
   'move_group_file',
   'rename_group_file',
   'create_group_file_folder',
