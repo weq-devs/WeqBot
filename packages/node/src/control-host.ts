@@ -437,7 +437,7 @@ export function createControlHost(options: ControlHostOptions): ControlHost {
       offset < 0 ||
       !Number.isInteger(limit) ||
       limit < 1 ||
-      limit > 50
+      limit > 200
     )
       throw new Error('OneBot 能力分页参数无效。');
     const keyword = query?.trim().toLowerCase();

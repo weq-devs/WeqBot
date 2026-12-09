@@ -204,7 +204,7 @@ export function oneBotMcpAccess(name: string): OneBotMcpAccess | undefined {
   if (writeActions.has(name)) return 'write';
 }
 
-/** 路径和富消息段继续由 OneBot 原有接入处理。MCP 的这几项只接受文本。 */
+/** 路径和富消息段继续由 OneBot 原有接入处理。MCP 的这几项消息正文只接受纯文本。 */
 export function oneBotMcpTextFields(name: string): readonly string[] {
   switch (name) {
     case 'send_msg':
@@ -220,13 +220,10 @@ export function oneBotMcpTextFields(name: string): readonly string[] {
   }
 }
 
-export function oneBotMcpBlockedFields(name: string): readonly string[] {
-  switch (name) {
-    case 'send_qzone_msg':
-      return ['images'];
-    case '_send_group_notice':
-      return ['image'];
-    default:
-      return [];
-  }
+/**
+ * 保留字段屏蔽扩展点。
+ * 随 MCP 写授权开放本地文件与图片发送，不再拦截 `send_qzone_msg.images` 与 `_send_group_notice.image`。
+ */
+export function oneBotMcpBlockedFields(_name: string): readonly string[] {
+  return [];
 }
