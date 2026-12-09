@@ -8,11 +8,7 @@ export {
   readProperties,
 } from './get-user-qq-level';
 export type { QqLevelInfo, UserProfileInfo } from './get-user-qq-level';
-export {
-  GetUserDressUsing,
-  GET_USER_DRESS_USING_CMD,
-  USER_DRESS_FONT_ID,
-} from './get-user-dress-using';
+export { GetUserDressUsing, GET_USER_DRESS_USING_CMD } from './get-user-dress-using';
 export type { UserDressUsingItem, UserDressUsingResult } from './get-user-dress-using';
 export { GetQqShowUrl } from './get-qq-show-url';
 export type { QqShowInfo } from './get-qq-show-url';

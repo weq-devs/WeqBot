@@ -3,17 +3,26 @@ import { test } from 'node:test';
 import { GetUserDressUsing } from '../src/oidb/profile/get-user-dress-using';
 import { encode } from '../src/protobuf';
 
-test('按最简请求查询目标 UIN，并保留字体选择值', async () => {
+test('请求只带 client/scope/targetUin，回包剔除气泡与字体', async () => {
   const reply = encode(GetUserDressUsing.respSchema, {
     items: [
+      { appId: 5, itemId: 10014, name: '字体', key: 'font', previewUrl: 'f.jpg' },
+      { appId: 2, name: '默认气泡', key: 'bubble', previewUrl: 'b.png' },
+      { appId: 23, name: '默认头像', key: 'avatar', previewUrl: 'a.png' },
       {
-        appId: 5,
-        itemId: 10014,
-        name: '测试字体',
+        appId: 15,
+        itemId: 160,
+        name: '自定义名片',
         key: 'abc123',
-        previewUrl: 'https://example.test/font.jpg',
+        previewUrl: 'https://example.test/card.jpg',
       },
-      { appId: 2, name: '默认气泡', key: 'default' },
+      {
+        appId: 17,
+        itemId: 40889,
+        name: '晴日鲸鱼',
+        key: 'call',
+        previewUrl: 'https://example.test/call.jpg',
+      },
     ],
   });
   let sent: { command: string; body: string; needSign: boolean } | undefined;
@@ -32,22 +41,40 @@ test('按最简请求查询目标 UIN，并保留字体选择值', async () => {
   const result = await GetUserDressUsing.invoke(nt, 1, { targetUin: 1914401338 });
   assert.deepEqual(sent, {
     command: GetUserDressUsing.cmd,
-    body: '0a020802100118bae4ed9007289e4e',
+    body: '0a020802100118bae4ed9007',
     needSign: false,
   });
   assert.deepEqual(result, {
     targetUin: 1914401338,
     items: [
       {
-        appId: 5,
-        itemId: 10014,
-        name: '测试字体',
+        appId: 15,
+        itemId: 160,
+        name: '自定义名片',
         key: 'abc123',
-        previewUrl: 'https://example.test/font.jpg',
+        previewUrl: 'https://example.test/card.jpg',
       },
-      { appId: 2, itemId: 0, name: '默认气泡', key: 'default', previewUrl: '' },
+      {
+        appId: 17,
+        itemId: 40889,
+        name: '晴日鲸鱼',
+        key: 'call',
+        previewUrl: 'https://example.test/call.jpg',
+      },
     ],
   });
+});
+
+test('回包只剩默认气泡/字体时返回空数组', async () => {
+  const reply = encode(GetUserDressUsing.respSchema, {
+    items: [
+      { appId: 2, name: '默认气泡', key: 'bubble' },
+      { appId: 5, name: '默认字体', key: 'font' },
+    ],
+  });
+  const nt = { sendPacket: async () => reply };
+  const result = await GetUserDressUsing.invoke(nt, 1, { targetUin: 1914401338 });
+  assert.deepEqual(result, { targetUin: 1914401338, items: [] });
 });
 
 test('拒绝无效 UIN 和空回包', async () => {
