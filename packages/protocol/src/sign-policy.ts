@@ -255,6 +255,7 @@ export const SIGN_RULES = {
   'trpc.qqrtc.mav_appsvr.MavAppsvr.SsoQueryRoom': { sign: 'none' },
   'trpc.qqrtc.mav_appsvr.MavAppsvr.SsoMultiTerminalSync': { sign: 'none' },
   'trpc.qqva.gift_midground_panel.GiftMidgroundPanel.SsoGetSceneItem': { sign: 'none' },
+  'trpc.qqva.qc_userinfo_server.QcUserinfoServer.SsoGetUserOrFriendUsing': { sign: 'none' },
 
   // ─── 2026-11-15/16 三端真机实测（WeQ `scripts/probe-sign.ts`）──
   // 这批是 §12.8.5 台账里挂「需三端真机验证签名」的 8 条新命令（P8 补进来的）。
