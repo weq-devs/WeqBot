@@ -1,8 +1,8 @@
 {
-  "tag": "nt-helper-20261206-99aa8a8",
-  "commit": "99aa8a832c88eb4056685591a837f23115cc6a9f",
-  "builtAt": "2026-12-06T07:48:29.000Z",
-  "expiresAt": "2027-02-04T07:48:29.000Z",
-  "pinnedAt": "2026-12-06",
+  "tag": "nt-helper-20261210-583dfd0",
+  "commit": "583dfd0f6b4aebb281f72dc2327473f005de82fb",
+  "builtAt": "2026-12-10T20:36:32.000Z",
+  "expiresAt": "2027-02-08T20:36:32.000Z",
+  "pinnedAt": "2026-12-10",
   "note": "WeqBot 认这一份 native 构建（与 WeQ 同一份 full 产物；WeqBot 不用权限助手，也不读装扮资源）。升级：对同一明确 tag 使用 --version 验证后 --write-pin 并提交锚文件。"
 }
