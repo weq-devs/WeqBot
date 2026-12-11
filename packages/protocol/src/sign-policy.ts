@@ -305,6 +305,9 @@ export const SIGN_RULES = {
  * （`sendPacket` 每次查表都会走它）。
  */
 export const UNCONFIRMED_SIGN_COMMANDS: Readonly<Record<string, string>> = {
+  'trpc.qq_sports.user_server.CommInfo.SsoUserStep':
+    'Windows 自建 SSO 会话不签名查询成功，其他平台签名策略待测',
+  'yundong_report.steps': 'Windows 自建 SSO 会话不签名上报返回 code=0，其他平台签名策略待测',
   'QzoneV4Service.trpc.qzone.feeds_reader.FeedsReader.GetFeedDetail':
     '空间 V4 详情：仅 macOS QQ 实测可用，未逐平台确认签名要求',
   'Groupeffect.commop': '入群特效查询：Linux 实测不签名可用，其他平台尚未确认',

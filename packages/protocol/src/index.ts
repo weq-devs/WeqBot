@@ -45,6 +45,14 @@ export { oidbCommand, resolveSign, SIGN_RULES, UNCONFIRMED_SIGN_COMMANDS } from 
 export type { ResolvedSign, SignMode, SignRule } from './sign-policy';
 
 export { invokeOidb, invokeTrpc } from './oidb/invoke';
+export { GetUserStep, ReportSteps } from './sports';
+export type {
+  UserStepParams,
+  UserStepResult,
+  StepRecord,
+  ReportStepsParams,
+  ReportStepsResult,
+} from './sports';
 export type { OidbSpec, TrpcSpec } from './oidb/invoke';
 export { getGroupJoinEffects, type GroupJoinEffect } from './group-join-effects';
 
@@ -180,7 +188,12 @@ export {
   pttTransCmd,
 } from './ptt-trans';
 export type { PttTransVoice, PttTransAck, PttTransPush } from './ptt-trans';
-export { ReportRead, readReportWatermark, type ReadReportParams, type ReadReportTarget } from './msg/report-read';
+export {
+  ReportRead,
+  readReportWatermark,
+  type ReadReportParams,
+  type ReadReportTarget,
+} from './msg/report-read';
 export { SetFriendRemark, ClearFriendRemark } from './oidb/set-friend-remark';
 export type { SetFriendRemarkParams } from './oidb/set-friend-remark';
 export { SetGroupRemark } from './oidb/set-group-remark';
