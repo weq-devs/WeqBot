@@ -971,10 +971,15 @@ export interface InteractionExtraBackend {
 
 /** 系统表情目录里的一项（已从服务端分组拍平）。 */
 export interface SystemFaceInfo {
+  /** 数字 faceId；Unicode 字符表情是它的 Unicode 码点（与 QQ `emoji.db` 一致）。 */
   faceId: number;
   name: string;
   /** 大表情 / 魔法表情（服务端 `isSuperFace` 判定）。 */
   isSuper?: boolean;
+  /** 目录原始标识：小黄脸是十进制串，Unicode 组是字形本身（`😊`）。 */
+  qSid?: string;
+  /** Unicode 字符表情（没有图片资源，按字形渲染 / 发送）。 */
+  unicode?: boolean;
   /** 原始 emojiId（如 `/表情名`），用于展示与发消息。 */
   emojiId?: string;
   describe?: string;

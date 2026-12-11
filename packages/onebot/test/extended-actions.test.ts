@@ -202,3 +202,58 @@ test('群待办 / 表情回应用 message_id 锚点解析群号与 seq', async (
   );
   assert.equal(missing.retcode, 100);
 });
+
+test('系统表情 action 透出 q_sid 与 unicode 标记，搜索能命中字形', async () => {
+  const interactionExtra: NonNullable<OneBotBackend['interactionExtra']> = {
+    getEmojiLikes: async () => ({ users: [], cookie: '', isLast: true }),
+    setReaction: async () => {},
+    sendGroupSign: async () => {},
+    listSystemFaces: async () => [
+      { faceId: 14, name: '/微笑', isSuper: false, qSid: '14' },
+      {
+        faceId: 128522,
+        name: '/嘿嘿',
+        isSuper: false,
+        qSid: '😊',
+        unicode: true,
+        emojiId: '400832',
+      },
+    ],
+    getSystemFace: async (faceId) => ({ faceId, name: '/微笑', isSuper: false, qSid: '14' }),
+    translateEn2Zh: async (words) => words,
+  };
+  const backend = makeBackend({ interactionExtra });
+  const registry = new ActionRegistry();
+  registerActions(registry, backend);
+
+  const listed = await registry.call('fetch_sys_faces', {}, makeContext(backend));
+  assert.deepEqual(listed.data, {
+    faces: [
+      { face_id: 14, name: '/微笑', is_super: false, q_sid: '14' },
+      {
+        face_id: 128522,
+        name: '/嘿嘿',
+        is_super: false,
+        q_sid: '😊',
+        unicode: true,
+        emoji_id: '400832',
+      },
+    ],
+  });
+
+  // Unicode 表情只能按字形 / 码点找到，不能再靠塌成 0 的 faceId。
+  const byGlyph = await registry.call('search_sys_faces', { keyword: '😊' }, makeContext(backend));
+  assert.deepEqual(
+    (byGlyph.data as { faces: { face_id: number }[] }).faces.map((f) => f.face_id),
+    [128522],
+  );
+  const byCodePoint = await registry.call(
+    'search_sys_faces',
+    { keyword: '128522' },
+    makeContext(backend),
+  );
+  assert.equal((byCodePoint.data as { faces: unknown[] }).faces.length, 1);
+
+  const one = await registry.call('fetch_face_entity', { face_id: 14 }, makeContext(backend));
+  assert.deepEqual(one.data, { face_id: 14, name: '/微笑', is_super: false, q_sid: '14' });
+});
