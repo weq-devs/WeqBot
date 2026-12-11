@@ -96,6 +96,13 @@ export interface RedPackSkinResponse {
   ttl: number;
 }
 
+/** 不指定 skin_id 时服务端返回的封面列表，顺序沿用服务端。 */
+export interface RecommendedRedPackSkinsResponse {
+  traceId: string;
+  skins: RedPackSkinInfo[];
+  ttl: number;
+}
+
 // ─────────────────────────── schema ───────────────────────────
 
 const REQ = message([
@@ -200,4 +207,46 @@ export namespace GetRedPackSkin {
     params: Params,
   ): Promise<RedPackSkinResponse> =>
     invokeTrpc(nt, pid, GetRedPackSkin as TrpcSpec<Params, RedPackSkinResponse>, params);
+}
+
+/**
+ * 推荐红包封面查询。与单个皮肤详情共用命令，省略请求 f3（skin_id），
+ * 响应 f4 为 repeated。列表含下架及付费封面，保留服务端全部条目。
+ * 「推荐」是本地接口命名，列表的筛选及排序规则由服务端决定。
+ */
+export namespace GetRecommendedRedPackSkins {
+  export const cmd = CMD;
+  export const reqSchema = message([
+    { name: 'traceId', tag: 1, type: 'string' },
+    { name: 'flag', tag: 6, type: 'uint32', force: true },
+  ]);
+  export const respSchema = message([
+    { name: 'traceId', tag: 1, type: 'string' },
+    { name: 'skins', tag: 4, type: SKIN, repeated: true },
+    { name: 'ttl', tag: 5, type: 'uint32' },
+  ]);
+
+  export interface Params {
+    traceId?: string;
+  }
+
+  export const serialize = (params: Params): Record<string, unknown> => ({
+    traceId: params.traceId ?? RED_PACK_SKIN_TRACE_ID,
+    flag: 0,
+  });
+
+  export const deserialize = (body: Record<string, unknown>): RecommendedRedPackSkinsResponse => ({
+    traceId: String(body.traceId ?? ''),
+    skins: ((body.skins as Record<string, unknown>[] | undefined) ?? []).map(
+      (skin) => GetRedPackSkin.deserialize({ skin }).skin!,
+    ),
+    ttl: Number(body.ttl ?? 0),
+  });
+
+  export const invoke = (
+    nt: TrpcNative,
+    sessionId: number,
+    params: Params = {},
+  ): Promise<RecommendedRedPackSkinsResponse> =>
+    invokeTrpc(nt, sessionId, GetRecommendedRedPackSkins, params);
 }

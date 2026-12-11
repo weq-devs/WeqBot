@@ -17,13 +17,18 @@ export type { ClientKeyInfo } from './fetch-client-key';
 export { FetchDownloadRkeys } from './fetch-download-rkeys';
 export type { DownloadRkey } from './fetch-download-rkeys';
 export { FetchPskeyOidb } from './fetch-pskey';
-export { GetRedPackSkin, RED_PACK_SKIN_TRACE_ID } from './get-red-pack-skin';
+export {
+  GetRedPackSkin,
+  GetRecommendedRedPackSkins,
+  RED_PACK_SKIN_TRACE_ID,
+} from './get-red-pack-skin';
 export type {
   RedPackSkinInfo,
   RedPackSkinCover,
   RedPackSkinJump,
   RedPackSkinImage,
   RedPackSkinResponse,
+  RecommendedRedPackSkinsResponse,
 } from './get-red-pack-skin';
 export { SendTuwenArk } from './send-tuwen-ark';
 export type { SendTuwenArkParams, SendTuwenArkResult } from './send-tuwen-ark';

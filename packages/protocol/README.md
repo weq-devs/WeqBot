@@ -1,5 +1,17 @@
 # @weqbot/protocol
 
+## 推荐红包封面
+
+`@weqbot/protocol` 导出 `GetRecommendedRedPackSkins.invoke(native, sessionId)`，
+通过当前 SSO 会话查询封面列表，返回 `{ traceId, skins, ttl }`。
+`skins` 复用 `RedPackSkinInfo`，保留服务端顺序和全部状态，包含名称、图片及跳转链接。
+可通过第三个参数 `{ traceId }` 指定请求追踪串。
+
+接口使用 `trpc.qpay.red_pack_skin.Skin.SsoGetSkinInfo`，省略请求 `skin_id`，
+将响应字段 4 按重复条目解析。列表可能包含下架和付费封面，
+“推荐”为本地命名，服务端的筛选及排序规则尚未确认。
+单个封面详情继续使用 `GetRedPackSkin.invoke(native, sessionId, { skinId })`。
+
 ## QQ 频道
 
 `@weqbot/protocol/guild` 是 QQ 频道协议的入口，实现放在 [`src/guild`](src/guild)，与
