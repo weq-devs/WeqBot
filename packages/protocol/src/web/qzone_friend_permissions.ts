@@ -92,7 +92,12 @@ export async function setQzoneFriendPermission(
   beforeSend?.();
   const text = await webRequestText(`${prefix}${endpoints[kind][1]}`, {
     method: 'POST',
-    cookie: cookieHeader(cred),
+    // 这两个旧 CGI 携带全局 skey 时会回 HTTP 500；有域票据时只保留 p_skey。
+    cookie: cookieHeader({
+      uin: cred.uin,
+      skey: cred.pskey ? '' : cred.skey,
+      pskey: cred.pskey,
+    }),
     headers: { Referer: `https://user.qzone.qq.com/${cred.uin}` },
     body: form.toString(),
   });
@@ -100,5 +105,5 @@ export async function setQzoneFriendPermission(
     assertQzoneWriteAccepted(parseQzoneFormReply(text), enabled ? '禁访' : '解除禁访');
     return;
   }
-  accepted(text);
+  assertQzoneWriteAccepted(parseQzoneFormReply(text), enabled ? '屏蔽动态' : '恢复动态');
 }
