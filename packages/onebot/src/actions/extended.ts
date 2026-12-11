@@ -51,6 +51,8 @@ const face = (item: SystemFaceInfo) => ({
   face_id: item.faceId,
   name: item.name,
   is_super: item.isSuper === true,
+  ...(item.qSid ? { q_sid: item.qSid } : {}),
+  ...(item.unicode ? { unicode: true } : {}),
   ...(item.emojiId ? { emoji_id: item.emojiId } : {}),
   ...(item.describe ? { describe: item.describe } : {}),
 });
@@ -169,6 +171,7 @@ const systemFaceActions = [
               (item) =>
                 item.name.toLowerCase().includes(needle) ||
                 String(item.faceId) === keyword ||
+                (item.qSid ?? '').toLowerCase().includes(needle) ||
                 (item.emojiId ?? '').toLowerCase().includes(needle),
             )
             .map(face),

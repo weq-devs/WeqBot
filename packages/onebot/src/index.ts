@@ -92,6 +92,7 @@ export {
   type SendResult,
   type StrangerInfo,
   type GroupSystemMessage,
+  type SystemFaceInfo,
 } from './backend';
 export { cqEscape, cqUnescape, parseCQString, segmentToCQ, segmentsToRawMessage } from './cq';
 export {

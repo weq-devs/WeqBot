@@ -24,6 +24,7 @@ import type {
   RecallTarget,
   Segment,
   SendResult,
+  SystemFaceInfo,
 } from '@weqbot/onebot';
 import { elementsToSegments, NotImplementedError, segmentsToElements } from '@weqbot/onebot';
 import type { ProtocolClient } from '@weqbot/protocol';
@@ -229,6 +230,7 @@ import {
 import { fetchAllFriends, fetchAllGroupMembers } from '@weqbot/protocol/contacts';
 import type { Logger } from '@weqbot/common';
 import { parseGroupRequestFlag, type ParsedGroupRequestFlag } from './group-request-flag';
+import { systemFaceInfo } from './system-face-info';
 
 export interface ProtocolBackendOptions {
   protocol: ProtocolClient;
@@ -1531,24 +1533,28 @@ export function createProtocolBackend(options: ProtocolBackendOptions): OneBotBa
       },
       listSystemFaces: async () => {
         const packs = await FetchSysFaces.invoke(nt, sessionId);
-        return packs.flatMap((pack) =>
-          pack.emojis.map((emoji) => ({
-            faceId: Number(emoji.qSid) || 0,
-            name: emoji.qDes || emoji.qSid,
-            isSuper: emoji.aniStickerType !== null && emoji.aniStickerType !== undefined,
-            ...(emoji.emCode ? { emojiId: emoji.emCode } : {}),
-          })),
-        );
+        const faces: SystemFaceInfo[] = [];
+        for (const pack of packs) {
+          for (const emoji of pack.emojis) {
+            const info = systemFaceInfo(emoji);
+            if (info) faces.push(info);
+            else
+              options.logger?.warn('系统表情缺少可用的数字 id，已跳过', {
+                pack: pack.packName,
+                qSid: emoji.qSid,
+              });
+          }
+        }
+        return faces;
       },
       getSystemFace: async (faceId) => {
         const entry = await FetchSysFace.invoke(nt, sessionId, { faceId });
         if (!entry) return null;
-        return {
-          faceId: Number(entry.qSid) || faceId,
-          name: entry.qDes || entry.qSid,
-          isSuper: entry.aniStickerType !== null,
-          ...(entry.emCode ? { emojiId: entry.emCode } : {}),
-        };
+        const info = systemFaceInfo(entry);
+        if (!info) {
+          options.logger?.warn('系统表情回包缺少可用的数字 id', { faceId, qSid: entry.qSid });
+        }
+        return info;
       },
       clickInlineButton: (params) =>
         ClickInlineKeyboardButton.invoke(nt, sessionId, {
